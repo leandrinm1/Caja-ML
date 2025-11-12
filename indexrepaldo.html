@@ -1,0 +1,1802 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ML Spa - Caja</title>
+  <meta name="description" content="Sistema de caja profesional para spas y barberías">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <script type="module">
+    // === BLOQUE DE INICIALIZACIÓN DE FIREBASE (ACTUALIZADO) ===
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, getDocs, onSnapshot, doc, deleteDoc, updateDoc, writeBatch, getDoc } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-firestore.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.2.1/firebase-analytics.js";
+    // Your web app's Firebase configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyD6XlFXJDmU95yuFVWPfEwpZMsq-_sIJt4",
+      authDomain: "ml-spa-caja.firebaseapp.com",
+      databaseURL: "https://ml-spa-caja-default-rtdb.firebaseio.com",
+      projectId: "ml-spa-caja",
+      storageBucket: "ml-spa-caja.firebasestorage.app",
+      messagingSenderId: "1037217925183",
+      appId: "1:1037217925183:web:53cc7eebc1f8e5c651d08a",
+      measurementId: "G-06TB90WBYS"
+    };
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    // Asignar a window para acceso global
+    window.auth = auth;
+    window.db = db;
+    window.collection = collection;
+    window.addDoc = addDoc;
+    window.getDocs = getDocs;
+    window.onSnapshot = onSnapshot;
+    window.doc = doc;
+    window.deleteDoc = deleteDoc;
+    window.updateDoc = updateDoc;
+    window.signInWithEmailAndPassword = signInWithEmailAndPassword;
+    window.sendPasswordResetEmail = sendPasswordResetEmail;
+    window.writeBatch = writeBatch;
+    window.getDoc = getDoc;
+    // Manejador del estado de autenticación
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        window.currentUser = user;
+        document.getElementById('login').style.display = 'none';
+        document.getElementById('app').style.display = 'flex';
+        cargarDatosDesdeFirebase();
+      } else {
+        document.getElementById('app').style.display = 'none';
+        document.getElementById('login').style.display = 'flex';
+        if (window.unsubscribeListeners && window.unsubscribeListeners.length > 0) {
+            window.unsubscribeListeners.forEach(unsub => unsub());
+            window.unsubscribeListeners = [];
+        }
+      }
+    });
+  </script>
+  <style>
+    :root {
+      --primary: #0d1b2a; /* Azul marino profundo */
+      --secondary: #1b263b; /* Azul grisáceo */
+      --accent: #415a77; /* Azul acero */
+      --light: #f8f9fa;
+      --dark: #1b263b;
+      --gray: #778da9;
+      --success: #27ae60;
+      --danger: #e63946;
+      --warning: #fca311;
+      --white: #ffffff;
+      --shadow: 0 8px 30px rgba(13, 27, 42, 0.18);
+      --shadow-sm: 0 4px 15px rgba(13, 27, 42, 0.12);
+      --shadow-nav: 0 -4px 20px rgba(0,0,0,0.08);
+      --radius: 20px;
+      --radius-btn: 12px;
+      --transition: all 0.3s ease-out;
+      --gradient-end: #eef2f6;
+      --border-color: #e0e0e0;
+      --header-text: var(--white);
+    }
+    body.dark-mode {
+      --primary: #8ab4f8;      /* Light Blue for accents */
+      --secondary: #202124;    /* Darker grey for secondary elements */
+      --accent: #a8c7fa;       /* Brighter Blue for hover/accent */
+      --light: #121212;        /* Main dark background */
+      --dark: #e8eaed;         /* Primary text color (light) */
+      --gray: #969ba1;         /* Secondary text color */
+      --success: #5bb974;      /* Adjusted green for better contrast */
+      --danger: #f28b82;       /* Adjusted red for better contrast */
+      --warning: #fdd663;      /* Adjusted yellow for better contrast */
+      --white: #202124;        /* Card and surface color */
+      --shadow: 0 8px 30px rgba(0,0,0,0.5);
+      --shadow-sm: 0 4px 15px rgba(0,0,0,0.3);
+      --shadow-nav: 0 -4px 20px rgba(0,0,0,0.25);
+      --gradient-end: #1a1a1a;
+      --border-color: #5f6368;
+      --header-text: #121212;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      font-size: 2.5rem;
+      color: var(--dark);
+      vertical-align: middle;
+    }
+    .nav-item .material-symbols-outlined {
+      font-size: 1.5rem;
+    }
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+    body {
+      background: linear-gradient(135deg, var(--light), var(--gradient-end));
+      color: var(--dark);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .login-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 2rem;
+      text-align: center;
+      background: url('https://images.unsplash.com/photo-1576091160550-217dba999ef?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80') no-repeat center center;
+      background-size: cover;
+    }
+    .login-container::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(255, 255, 255, 0.95);
+      z-index: -1;
+    }
+    .dark-mode .login-container::before {
+       background: rgba(18, 18, 18, 0.9);
+    }
+    .login-form {
+      background: var(--white);
+      padding: 2.5rem;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      width: 100%;
+      max-width: 420px;
+      z-index: 1;
+    }
+    .login-logo {
+      margin-bottom: 1rem;
+    }
+    .login-logo img {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: 4px solid var(--primary);
+    }
+    .login-form h2 {
+      color: var(--primary);
+      margin-bottom: 0.5rem;
+      font-size: 1.8rem;
+    }
+    .login-form p {
+      color: var(--gray);
+      margin-bottom: 1.5rem;
+      font-size: 0.9rem;
+    }
+    .login-form input {
+      width: 100%;
+      padding: 0.9rem;
+      margin: 0.7rem 0;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      font-size: 1rem;
+      background-color: var(--light);
+      color: var(--dark);
+    }
+    .login-form button {
+      margin-top: 1.5rem;
+      padding: 0.9rem;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.1rem;
+      cursor: pointer;
+      width: 100%;
+    }
+    .login-form a {
+      color: var(--primary);
+      text-decoration: underline;
+      font-size: 0.9rem;
+      margin-top: 0.5rem;
+      display: block;
+    }
+    #login-error {
+      color: var(--danger);
+      margin-top: 0.5rem;
+      font-size: 0.85rem;
+    }
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      background: var(--primary);
+      color: var(--header-text);
+      padding: 1.5rem 1rem;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+    }
+    header h1 {
+      font-size: 1.4rem;
+    }
+    .header-actions {
+      position: absolute;
+      right: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .theme-toggle-btn {
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      padding: 0.5rem;
+      border-radius: var(--radius-btn);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: var(--transition);
+    }
+    body.dark-mode .theme-toggle-btn {
+      background: rgba(0, 0, 0, 0.2);
+    }
+    .theme-toggle-btn .material-symbols-outlined {
+      font-size: 1.5rem;
+      color: var(--header-text);
+    }
+    .theme-toggle-btn .icon-moon,
+    .dark-mode .theme-toggle-btn .icon-sun {
+      display: none;
+    }
+    .dark-mode .theme-toggle-btn .icon-moon,
+    .theme-toggle-btn .icon-sun {
+      display: inline-block;
+    }
+    .logout-btn {
+      position: static;
+      transform: none;
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: var(--radius-btn);
+      color: var(--header-text);
+      cursor: pointer;
+    }
+    .dark-mode .logout-btn {
+        background: rgba(0, 0, 0, 0.2);
+    }
+    .back-btn {
+      position: absolute;
+      left: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(255, 255, 255, 0.2);
+      border: none;
+      padding: 0.5rem;
+      border-radius: var(--radius-btn);
+      color: var(--header-text);
+      cursor: pointer;
+      font-size: 1.5rem;
+    }
+     .dark-mode .back-btn {
+        background: rgba(0, 0, 0, 0.2);
+    }
+    main {
+      flex: 1;
+      padding: 1rem;
+      overflow-y: auto;
+      padding-bottom: 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+    }
+    .screen {
+      display: none;
+      flex-grow: 1;
+      overflow-y: auto;
+      padding-bottom: 1rem;
+    }
+    .screen.active {
+      display: flex;
+      flex-direction: column;
+    }
+    .section-title {
+      font-size: 1.2rem;
+      color: var(--primary);
+      margin-top: 2rem;
+      margin-bottom: 1rem;
+      position: relative;
+      padding-bottom: 0.5rem;
+    }
+    .section-title::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 50px;
+      height: 3px;
+      background: var(--accent);
+    }
+    .big-buttons-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+    .btn-big {
+      background: var(--white);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 1rem;
+      text-align: center;
+      text-decoration: none;
+      color: var(--dark);
+      box-shadow: var(--shadow-sm);
+      transition: var(--transition);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 110px;
+    }
+    .btn-icon {
+      font-size: 2.2rem;
+      margin-bottom: 0.5rem;
+      line-height: 1;
+    }
+    .btn-big span {
+      font-weight: bold;
+      font-size: 1rem;
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: var(--white) !important;
+    }
+    .dark-mode .btn-danger {
+       color: #121212 !important;
+    }
+    .btn-danger:hover {
+      background: #c0392b;
+    }
+    .dark-mode .btn-danger:hover {
+      background: #ea928a;
+    }
+    .form-group {
+      margin-bottom: 1.5rem;
+    }
+    .form-group label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+      color: var(--gray);
+    }
+    .form-control {
+      width: 100%;
+      padding: 0.8rem;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-btn);
+      font-size: 1rem;
+      background-color: var(--white);
+      color: var(--dark);
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--white);
+      border: none;
+      padding: 1rem 1.5rem;
+      border-radius: var(--radius-btn);
+      cursor: pointer;
+      width: 100%;
+      font-size: 1rem;
+      font-weight: bold;
+      transition: var(--transition);
+    }
+     .dark-mode .btn-primary {
+      color: var(--header-text);
+    }
+    .btn-primary:hover {
+      background: var(--accent);
+    }
+    .btn-secondary {
+      background: var(--white);
+      color: var(--gray);
+      border: 1px solid var(--border-color);
+      padding: 1rem 1.5rem;
+      border-radius: var(--radius-btn);
+      cursor: pointer;
+      width: 100%;
+      font-size: 1rem;
+      font-weight: bold;
+      margin-top: 1rem;
+      transition: var(--transition);
+    }
+    .btn-secondary:hover {
+      background: #f0f0f0;
+    }
+    .dark-mode .btn-secondary:hover {
+      background: #2c2d30;
+    }
+    .table-container {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: var(--radius-btn);
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 1.5rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--white);
+      overflow: hidden;
+      min-width: 600px;
+    }
+    table th, table td {
+      text-align: left;
+      padding: 1rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+    table th {
+      background: var(--primary);
+      color: var(--header-text);
+      font-weight: bold;
+    }
+    .btn-action {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 1.2rem;
+      padding: 0.2rem;
+      margin: 0 0.2rem;
+      color: var(--gray);
+      transition: color 0.2s;
+    }
+    .btn-action.btn-danger {
+      color: var(--danger);
+    }
+    .btn-action.btn-warning {
+      color: var(--warning);
+    }
+    .btn-action.btn-info {
+        color: var(--primary);
+    }
+    .btn-action:hover {
+      color: var(--primary);
+    }
+    .report-details table {
+      width: 100%;
+      margin-top: 1rem;
+    }
+    .final-summary {
+      font-size: 1.4rem;
+      font-weight: bold;
+      color: var(--primary);
+      text-align: center;
+      margin-top: 2rem;
+      padding: 1rem;
+      background: var(--gradient-end);
+      border-radius: var(--radius-btn);
+    }
+    .modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.5);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+        overflow-y: auto;
+        padding: 1rem;
+    }
+    .modal-content {
+        background: var(--white);
+        padding: 2rem;
+        border-radius: var(--radius);
+        width: 90%;
+        max-width: 500px;
+        text-align: center;
+        box-shadow: var(--shadow);
+        animation: fadeIn 0.3s;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(-20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .report-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .report-buttons button {
+      flex: 1;
+    }
+    .modal-form {
+      text-align: left;
+      margin-top: 1.5rem;
+    }
+    .modal-form .form-group {
+      margin-bottom: 1rem;
+    }
+    .modal-buttons {
+      margin-top: 2rem;
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+    }
+    .modal-buttons button {
+      flex: 1;
+    }
+    .maintenance-tabs {
+      display: flex;
+      margin-bottom: 1.5rem;
+      border-bottom: 2px solid var(--primary);
+    }
+    .maintenance-tab {
+      padding: 0.8rem 1.5rem;
+      cursor: pointer;
+      font-weight: 500;
+      color: var(--gray);
+      border: none;
+      background: none;
+      border-bottom: 3px solid transparent;
+      transition: all 0.3s;
+    }
+    .maintenance-tab.active {
+      color: var(--primary);
+      border-bottom: 3px solid var(--primary);
+    }
+    .maintenance-content {
+      display: none;
+    }
+    .maintenance-content.active {
+      display: block;
+    }
+    .report-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 1.5rem;
+        margin-top: 1rem;
+    }
+    .report-card {
+        background: var(--white);
+        border-radius: var(--radius-btn);
+        padding: 1.5rem;
+        box-shadow: var(--shadow-sm);
+    }
+    .report-card h4 {
+        color: var(--primary);
+        margin-bottom: 1rem;
+        font-size: 1.1rem;
+    }
+    .report-card table {
+        min-width: 0;
+    }
+    .report-card table td:last-child {
+        text-align: right;
+        font-weight: 500;
+    }
+    .employee-detail {
+        background: var(--white);
+        border-radius: var(--radius-btn);
+        padding: 1rem;
+        margin-bottom: 0.8rem;
+        box-shadow: var(--shadow-sm);
+        border-left: 5px solid var(--accent);
+    }
+    .employee-name {
+        font-weight: bold;
+        color: var(--dark);
+    }
+    .employee-stats {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        margin-top: 0.5rem;
+        color: var(--gray);
+    }
+    .commission-value {
+        font-weight: 600;
+        color: var(--success);
+    }
+    .date-range-selector {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+    .date-range-selector input {
+        flex: 1;
+    }
+    #historical-report-container {
+        display: none;
+    }
+    #historical-report-container.active {
+        display: block;
+        margin-top: 2rem;
+        padding-top: 1.5rem;
+        border-top: 2px solid var(--primary);
+    }
+    #compactReportModal .modal-content {
+      max-width: 95vw;
+      width: 100%;
+    }
+    .compact-report-table {
+      font-size: 0.8rem;
+      border: 1px solid var(--border-color);
+    }
+    .compact-report-table th, .compact-report-table td {
+      border: 1px solid var(--border-color);
+      padding: 5px;
+      text-align: center;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+    .compact-report-table thead th {
+      background-color: #e9ecef;
+      font-weight: bold;
+    }
+    .dark-mode .compact-report-table thead th {
+      background-color: #2a2a2e;
+    }
+    .compact-report-table tfoot td {
+      font-weight: bold;
+      background-color: #e9ecef;
+    }
+    .dark-mode .compact-report-table tfoot td {
+      background-color: #2a2a2e;
+    }
+    .compact-report-table .employee-name-col {
+      text-align: left;
+      font-weight: bold;
+    }
+    .compact-report-table .total-col {
+      font-weight: bold;
+      background-color: #f8f9fa;
+    }
+    .dark-mode .compact-report-table .total-col {
+      background-color: #28292d;
+    }
+    .compact-report-table .empty-cell {
+        background-color: #f8f9fa;
+        border: 1px solid var(--border-color);
+    }
+    .dark-mode .compact-report-table .empty-cell {
+        background-color: #28292d;
+    }
+    .total-egresos-cell {
+      background-color: var(--danger) !important;
+      color: white;
+      font-size: 1.1rem;
+    }
+    .dark-mode .total-egresos-cell {
+        color: #121212 !important;
+    }
+     .efectivo-entregar-cell {
+      background-color: var(--success) !important;
+      color: white;
+      font-size: 1.1rem;
+    }
+    .dark-mode .efectivo-entregar-cell {
+        color: #121212 !important;
+    }
+    @media print {
+      @page {
+        size: landscape;
+        margin: 0.8cm;
+      }
+      body {
+        background: #fff !important;
+        color: #000 !important;
+      }
+      body.is-printing * {
+        visibility: hidden;
+      }
+      .printing-now, .printing-now * {
+        visibility: visible;
+      }
+      .printing-now {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: auto;
+        padding: 0 !important;
+        margin: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      .printing-now h1, .printing-now h2, .printing-now h3, .printing-now h4,
+      .printing-now p, .printing-now span, .printing-now td, .printing-now th, .printing-now div {
+        color: #000 !important;
+        background-color: transparent !important;
+      }
+      .printing-now .report-card,
+      .printing-now .employee-detail,
+      .printing-now .final-summary,
+      .printing-now .modal-content,
+      .printing-now table,
+      .printing-now .compact-report-table {
+        box-shadow: none !important;
+        border: 1px solid #ccc;
+      }
+       .printing-now table th, .printing-now table td,
+       .printing-now .compact-report-table th, .printing-now .compact-report-table td {
+        border: 1px solid #ccc !important;
+        padding: 8px;
+        white-space: normal;
+      }
+      .printing-now table th, .printing-now .compact-report-table thead th {
+        background-color: #f2f2f2 !important;
+      }
+      .printing-now .report-grid {
+          display: block;
+      }
+      .printing-now .report-card {
+        page-break-inside: avoid;
+        margin-bottom: 1rem;
+      }
+      .printing-now .no-print, .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="login" class="login-container">
+    <div class="login-form">
+      <div class="login-logo"><img src="logo.png" alt="Logo ML Spa"></div>
+      <h2><span class="material-symbols-outlined">work</span> ML Spa - Caja</h2>
+      <p>Inicia sesión para continuar</p>
+      <input type="email" id="email" placeholder="Correo" value="admin@mlspa.com">
+      <input type="password" id="password" placeholder="Contraseña" value="12341234">
+      <button onclick="login()" class="btn-primary"><span class="material-symbols-outlined">lock</span> Iniciar Sesión</button>
+      <a href="#" onclick="resetPassword(event)">¿Olvidaste tu contraseña?</a>
+      <div style="margin-top: 0.5rem; font-size: 0.85rem; color: var(--danger);"><span id="login-error" style="display: none;">❌ Correo o contraseña incorrectos</span></div>
+    </div>
+  </div>
+  <div id="app" style="display: none;" class="app-container">
+    <div id="caja" class="screen active">
+      <header class="no-print">
+        <h1><span class="material-symbols-outlined">work</span> ML Spa - Caja</h1>
+        <div class="header-actions">
+          <button class="theme-toggle-btn">
+            <span class="material-symbols-outlined icon-sun">light_mode</span>
+            <span class="material-symbols-outlined icon-moon">dark_mode</span>
+          </button>
+          <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+        </div>
+      </header>
+      <main>
+        <h2 class="section-title no-print">Menú Principal</h2>
+        <div class="big-buttons-grid no-print">
+          <button type="button" onclick="showScreen('ingresos')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">add_circle</span></div><span>Ingresos</span></button>
+          <button type="button" onclick="showScreen('gastos')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">remove_circle</span></div><span>Gastos</span></button>
+          <button type="button" onclick="showScreen('adelantos')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">payments</span></div><span>Adelantos</span></button>
+          <button type="button" onclick="showScreen('reportes')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">bar_chart</span></div><span>Reportes</span></button>
+          <button type="button" onclick="showScreen('gestion-personal')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">group</span></div><span>Personal</span></button>
+          <button type="button" onclick="showScreen('gestion-servicios')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">spa</span></div><span>Servicios</span></button>
+          <button type="button" onclick="showScreen('clientes')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">person_add</span></div><span>Clientes</span></button>
+          <button type="button" onclick="showScreen('mantenimiento')" class="btn-big"><div class="btn-icon"><span class="material-symbols-outlined">build</span></div><span>Mantenimiento</span></button>
+          <button type="button" onclick="openCloseDateModal()" class="btn-big btn-danger"><div class="btn-icon"><span class="material-symbols-outlined">lock</span></div><span>Cerrar Caja</span></button>
+        </div>
+      </main>
+    </div>
+    <div id="gestion-personal" class="screen">
+      <header class="no-print">
+          <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+          <h1><span class="material-symbols-outlined">group</span> Gestión de Personal</h1>
+          <div class="header-actions">
+              <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+              <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+          </div>
+      </header>
+      <main><h2 class="section-title">Agregar Empleado</h2><form class="form" onsubmit="addEmpleado(event)"><div class="form-group"><label>Nombre del Empleado</label><input type="text" class="form-control" id="empleado-nombre" required></div><div class="form-group"><label>Rol</label><select class="form-control" id="empleado-rol" required><option value="">Selecciona...</option><option value="Barbero">Barbero</option><option value="Estilista">Estilista</option><option value="Manicurista">Manicurista</option></select></div><div class="form-group"><label>Comisión (%)</label><input type="number" class="form-control" id="empleado-comision" placeholder="25" required></div><div class="form-group"><label>Teléfono (WhatsApp)</label><input type="tel" class="form-control" id="empleado-telefono" placeholder="+593991234567" required></div><button type="submit" class="btn-primary">Guardar Empleado</button></form><h2 class="section-title">Lista de Empleados</h2><div class="table-container"><table id="empleados-table"><thead><tr><th>Nombre</th><th>Rol</th><th>Comisión</th><th>WhatsApp</th><th>Acción</th></tr></thead><tbody></tbody></table></div></main>
+    </div>
+    <div id="gestion-servicios" class="screen">
+        <header class="no-print">
+            <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+            <h1><span class="material-symbols-outlined">spa</span> Gestión de Servicios</h1>
+            <div class="header-actions">
+                <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+                <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+            </div>
+        </header>
+        <main><h2 class="section-title">Agregar Servicio</h2><form class="form" onsubmit="addServicio(event)"><div class="form-group"><label>Nombre del Servicio</label><input type="text" class="form-control" id="servicio-nombre" required></div><div class="form-group"><label>Precio ($)</label><input type="number" step="0.01" class="form-control" id="servicio-precio" required></div><button type="submit" class="btn-primary">Agregar Servicio</button></form><h2 class="section-title">Lista de Servicios</h2><div class="table-container"><table id="servicios-table"><thead><tr><th>Servicio</th><th>Precio</th><th>Acción</th></tr></thead><tbody></tbody></table></div></main>
+    </div>
+    <div id="ingresos" class="screen">
+      <header class="no-print">
+          <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+          <h1><span class="material-symbols-outlined">add_circle</span> Registro Global por Empleado</h1>
+          <div class="header-actions">
+              <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+              <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+          </div>
+      </header>
+      <main>
+        <div class="form-group">
+            <label for="ingresos-date">Fecha de Registro</label>
+            <input type="date" id="ingresos-date" class="form-control">
+        </div>
+        <form class="form" onsubmit="addGlobalIncome(event)" id="global-income-form">
+          <div class="form-group">
+            <label>Empleado</label>
+            <select class="form-control" id="global-empleado" required></select>
+          </div>
+          <div class="form-group">
+            <label>Total en Efectivo Recibido ($)</label>
+            <input type="number" step="0.01" class="form-control" id="global-total-efectivo" placeholder="Ej: 120.00" required>
+          </div>
+          <button type="submit" class="btn-primary">Registrar Ingreso Global</button>
+        </form>
+        <h3 class="section-title" style="margin-top: 2rem;">Registrar Transferencias Recibidas</h3>
+        <form class="form" onsubmit="addTransferencia(event)" id="transfer-form">
+          <div class="form-group">
+            <label>Monto de la Transferencia ($)</label>
+            <input type="number" step="0.01" class="form-control" id="monto-transferencia" placeholder="Ej: 20.00" required>
+          </div>
+          <div class="form-group">
+            <label>Detalle (Opcional)</label>
+            <input type="text" class="form-control" id="detalle-transferencia" placeholder="Ej: Transferencia de Juan Pérez">
+          </div>
+          <button type="submit" class="btn-primary">Registrar Transferencia</button>
+        </form>
+        <h3 id="transferencias-history-title" class="section-title" style="margin-top: 2rem;">Historial de Transferencias</h3>
+        <div class="table-container">
+          <table id="transferencias-table">
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Monto</th>
+                <th>Detalle</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+            </tbody>
+          </table>
+        </div>
+        <h3 id="global-income-history-title" class="section-title" style="margin-top: 2rem;">Historial de Ingresos Globales</h3>
+        <div class="table-container">
+          <table id="ingresos-globales-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Empleado</th>
+                <th>Monto Registrado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+    <div id="clientes" class="screen">
+        <header class="no-print">
+            <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+            <h1><span class="material-symbols-outlined">person_add</span> Gestión de Clientes</h1>
+            <div class="header-actions">
+                <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+                <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+            </div>
+        </header>
+        <main><h2 class="section-title">Agregar Cliente</h2><form class="form" onsubmit="addCliente(event)"><div class="form-group"><label>Nombre del Cliente</label><input type="text" class="form-control" id="cliente-nombre" required></div><div class="form-group"><label>Teléfono (WhatsApp)</label><input type="tel" class="form-control" id="cliente-telefono" placeholder="+593991234567" required></div><button type="submit" class="btn-primary">Guardar Cliente</button></form><h2 class="section-title">Lista de Clientes</h2><div class="table-container"><table id="clientes-table"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Acción</th></tr></thead><tbody></tbody></table></div></main>
+    </div>
+    <div id="gastos" class="screen">
+      <header class="no-print">
+          <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+          <h1><span class="material-symbols-outlined">remove_circle</span> Nuevo Gasto</h1>
+          <div class="header-actions">
+              <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+              <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+          </div>
+      </header>
+      <main>
+        <div class="form-group">
+            <label for="gastos-date">Fecha del Gasto</label>
+            <input type="date" id="gastos-date" class="form-control">
+        </div>
+        <p style="padding: 0.5rem 1rem; background-color: #fff3cd; border-radius: var(--radius-btn); color: #664d03; margin-bottom: 1.5rem;">Para registrar un <strong>Adelanto</strong> a un empleado, usa la nueva sección de <strong>Adelantos</strong> en el menú principal.</p>
+        <form class="form" onsubmit="addExpense(event)">
+            <div class="form-group"><label>Tipo de Gasto</label><select class="form-control" id="tipo-gasto" required><option value="">Selecciona...</option><option value="insumos">Insumos</option><option value="almuerzo">Almuerzo</option><option value="transferencia">Transferencia</option><option value="otros">Otros</option></select></div>
+            <div class="form-group"><label>Detalle</label><input type="text" class="form-control" id="detalle" required></div>
+            <div class="form-group"><label>Monto ($)</label><input type="number" step="0.01" class="form-control" id="monto-gasto" required></div>
+            <button type="submit" class="btn-primary">Registrar Gasto</button>
+        </form>
+        <h3 id="gastos-history-title" class="section-title" style="margin-top: 2rem;">Historial de Gastos</h3>
+        <div class="table-container">
+          <table id="gastos-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Tipo</th>
+                <th>Detalle</th>
+                <th>Monto</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+    <div id="adelantos" class="screen">
+      <header class="no-print">
+          <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+          <h1><span class="material-symbols-outlined">payments</span> Registrar Adelanto</h1>
+          <div class="header-actions">
+              <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+              <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+          </div>
+      </header>
+      <main>
+        <form class="form" onsubmit="addAdelanto(event)">
+            <div class="form-group"><label>Empleado</label><select class="form-control" id="adelanto-empleado" required><option value="">Selecciona un empleado...</option></select></div>
+            <div class="form-group"><label>Monto del Adelanto ($)</label><input type="number" step="0.01" class="form-control" id="monto-adelanto" required></div>
+            <div class="form-group"><label>Detalle (Opcional)</label><input type="text" class="form-control" id="detalle-adelanto" placeholder="Ej: Adelanto para almuerzo"></div>
+            <button type="submit" class="btn-primary">Registrar Adelanto</button>
+        </form>
+        <h3 class="section-title" style="margin-top: 2rem;">Historial de Adelantos (Hoy)</h3>
+        <div class="table-container">
+          <table id="adelantos-table">
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Empleado</th>
+                <th>Detalle</th>
+                <th>Monto</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+    <div id="reportes" class="screen">
+      <header class="no-print">
+        <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+        <h1><span class="material-symbols-outlined">bar_chart</span> Reportes</h1>
+        <div class="header-actions">
+            <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+            <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+        </div>
+      </header>
+      <main>
+        <div id="diario-report" class="printable-section">
+          <div class="no-print" style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+             <h2 class="section-title" style="margin-top:0; flex-grow: 1;">Reporte del Día (<span id="today-date"></span>)</h2>
+             <button class="btn-secondary" onclick="abrirReporteCompactoHoy()" style="margin-top:0; width: auto; padding: 0.8rem 1rem;">Ver Reporte Compacto</button>
+             <button class="btn-secondary" onclick="printReport('diario')" style="margin-top:0; width: auto; padding: 0.8rem 1rem;">Imprimir Vista Detallada</button>
+          </div>
+          <div class="report-grid">
+            <div class="report-card"><h4>Resumen de Ingresos</h4><table id="rep-ingresos-desglose"></table></div>
+            <div class="report-card"><h4>Resumen de Gastos</h4><table id="rep-gastos-desglose"></table></div>
+          </div>
+          <div class="final-summary">Efectivo en Caja: $<span id="rep-efectivo">0.00</span></div>
+          <h2 class="section-title">Desglose por Empleado (Hoy)</h2>
+          <div id="employee-details-container"></div>
+          <h2 class="section-title">Roles de Pago (Hoy)</h2>
+          <div id="payment-roles-list"></div>
+          <div style="text-align: center; margin-top: 1.5rem;" class="no-print"><button class="btn-primary" onclick="imprimirRolesDePagoHoy()">Imprimir Roles de Pago (Formato Individual)</button></div>
+        </div>
+        <h2 class="section-title no-print">Reportes Históricos</h2>
+        <div class="historical-report-section no-print">
+          <div class="date-range-selector"><input type="date" id="start-date" class="form-control"><input type="date" id="end-date" class="form-control"></div>
+          <button onclick="generateHistoricalReport()" class="btn-primary">Generar Reporte</button>
+        </div>
+        <div id="historical-report-container" class="printable-section">
+             <div class="no-print" style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                <h3 class="section-title" style="margin-top: 2.5rem; flex-grow: 1;">Reporte Detallado (<span id="report-period"></span>)</h3>
+                <button class="btn-secondary" onclick="abrirReporteCompactoHistorico()" style="margin-top:1.5rem; width: auto; padding: 0.8rem 1rem;">Ver Reporte Compacto</button>
+                <button class="btn-secondary" onclick="printReport('historico')" style="margin-top:1.5rem; width: auto; padding: 0.8rem 1rem;">Imprimir Vista Detallada</button>
+            </div>
+            <div class="report-grid">
+              <div class="report-card"><h4>Resumen de Ingresos</h4><table id="hist-rep-ingresos-desglose"></table></div>
+              <div class="report-card"><h4>Resumen de Gastos</h4><table id="hist-rep-gastos-desglose"></table></div>
+            </div>
+            <div class="final-summary">Balance del Período: $<span id="hist-rep-balance">0.00</span></div>
+            <h3 class="section-title">Desglose por Empleado (<span class="report-period-text"></span>)</h3>
+            <div id="historical-employee-details-container"></div>
+            <h3 class="section-title">Roles de Pago (<span class="report-period-text"></span>)</h3>
+            <div id="historical-payment-roles-list"></div>
+             <div style="text-align: center; margin-top: 1.5rem;" class="no-print"><button class="btn-primary" onclick="imprimirRolesDePagoHistorico()">Imprimir Roles de Pago del Período (Formato Individual)</button></div>
+        </div>
+      </main>
+    </div>
+    <div id="mantenimiento" class="screen">
+      <header class="no-print">
+          <button class="back-btn" onclick="goTo('caja')"><span class="material-symbols-outlined">arrow_back</span></button>
+          <h1><span class="material-symbols-outlined">build</span> Mantenimiento</h1>
+          <div class="header-actions">
+              <button class="theme-toggle-btn"><span class="material-symbols-outlined icon-sun">light_mode</span><span class="material-symbols-outlined icon-moon">dark_mode</span></button>
+              <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+          </div>
+      </header>
+      <main><h2 class="section-title">Gestión Centralizada</h2><div class="maintenance-tabs"><button class="maintenance-tab active" onclick="showMaintenanceTab('empleados')">Empleados</button><button class="maintenance-tab" onclick="showMaintenanceTab('servicios')">Servicios</button><button class="maintenance-tab" onclick="showMaintenanceTab('clientes')">Clientes</button></div><div id="mantenimiento-empleados" class="maintenance-content active"><h3 class="section-title">Lista de Empleados</h3><div class="table-container"><table id="mantenimiento-empleados-table"><thead><tr><th>Nombre</th><th>Rol</th><th>Comisión</th><th>WhatsApp</th><th>Acción</th></tr></thead><tbody></tbody></table></div></div><div id="mantenimiento-servicios" class="maintenance-content"><h3 class="section-title">Lista de Servicios</h3><div class="table-container"><table id="mantenimiento-servicios-table"><thead><tr><th>Servicio</th><th>Precio</th><th>Acción</th></tr></thead><tbody></tbody></table></div></div><div id="mantenimiento-clientes" class="maintenance-content"><h3 class="section-title">Lista de Clientes</h3><div class="table-container"><table id="mantenimiento-clientes-table"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Acción</th></tr></thead><tbody></tbody></table></div></div></main>
+    </div>
+    <div id="sendReportModal" class="modal">
+      <div class="modal-content">
+        <h3>Enviar Reporte de Cierre</h3>
+        <p>Selecciona el empleado al que deseas enviar el reporte de cierre de caja por WhatsApp.</p>
+        <div class="form-group" style="text-align: left; margin-top: 1.5rem;">
+            <label for="report-employee-select">Enviar a:</label>
+            <select id="report-employee-select" class="form-control"></select>
+        </div>
+        <div class="modal-buttons">
+          <button onclick="sendReportToSelectedEmployee()" class="btn-primary">Enviar Reporte</button>
+          <button onclick="closeModal('sendReportModal')" class="btn-secondary">Cancelar</button>
+        </div>
+      </div>
+    </div>
+    <div id="closeDateModal" class="modal">
+      <div class="modal-content">
+        <h3>Cerrar Caja</h3>
+        <p>Selecciona la fecha de la caja que deseas cerrar.</p>
+        <div class="form-group" style="text-align: left; margin-top: 1.5rem;">
+            <label for="close-date-input">Fecha de Cierre</label>
+            <input type="date" id="close-date-input" class="form-control">
+        </div>
+        <div class="modal-buttons">
+          <button onclick="proceedToClose()" class="btn-primary">Continuar</button>
+          <button onclick="closeModal('closeDateModal')" class="btn-secondary">Cancelar</button>
+        </div>
+      </div>
+    </div>
+    <div id="editEmployeeModal" class="modal"><div class="modal-content"><h3>Editar Empleado</h3><form class="modal-form" id="edit-employee-form"><input type="hidden" id="edit-employee-id"><div class="form-group"><label>Nombre del Empleado</label><input type="text" class="form-control" id="edit-empleado-nombre" required></div><div class="form-group"><label>Rol</label><select class="form-control" id="edit-empleado-rol" required><option value="">Selecciona...</option><option value="Barbero">Barbero</option><option value="Estilista">Estilista</option><option value="Manicurista">Manicurista</option></select></div><div class="form-group"><label>Comisión (%)</label><input type="number" class="form-control" id="edit-empleado-comision" placeholder="25" required></div><div class="form-group"><label>Teléfono (WhatsApp)</label><input type="tel" class="form-control" id="edit-empleado-telefono" placeholder="+593991234567" required></div><div class="modal-buttons"><button type="submit" class="btn-primary">Guardar Cambios</button><button type="button" onclick="closeModal('editEmployeeModal')" class="btn-secondary">Cancelar</button></div></form></div></div>
+    <div id="editServiceModal" class="modal"><div class="modal-content"><h3>Editar Servicio</h3><form class="modal-form" id="edit-service-form"><input type="hidden" id="edit-service-id"><div class="form-group"><label>Nombre del Servicio</label><input type="text" class="form-control" id="edit-servicio-nombre" required></div><div class="form-group"><label>Precio ($)</label><input type="number" step="0.01" class="form-control" id="edit-servicio-precio" required></div><div class="modal-buttons"><button type="submit" class="btn-primary">Guardar Cambios</button><button type="button" onclick="closeModal('editServiceModal')" class="btn-secondary">Cancelar</button></div></form></div></div>
+    <div id="editClientModal" class="modal"><div class="modal-content"><h3>Editar Cliente</h3><form class="modal-form" id="edit-client-form"><input type="hidden" id="edit-client-id"><div class="form-group"><label>Nombre del Cliente</label><input type="text" class="form-control" id="edit-cliente-nombre" required></div><div class="form-group"><label>Teléfono (WhatsApp)</label><input type="tel" class="form-control" id="edit-cliente-telefono" placeholder="+593991234567" required></div><div class="modal-buttons"><button type="submit" class="btn-primary">Guardar Cambios</button><button type="button" onclick="closeModal('editClientModal')" class="btn-secondary">Cancelar</button></div></form></div></div>
+    <div id="printableReportModal" class="modal no-print"><div class="modal-content"><div class="printable-area" id="printable-roles-container"></div><div class="modal-buttons no-print"><button type="button" onclick="printSection('printable-roles-container')" class="btn-primary">Imprimir</button><button type="button" onclick="closeModal('printableReportModal')" class="btn-secondary">Cerrar</button></div></div></div>
+    <div id="compactReportModal" class="modal no-print">
+      <div id="compact-report-printable-area" class="modal-content printable-section">
+        <h3 id="compact-report-title">Reporte Compacto</h3>
+        <div id="compact-report-container" style="overflow-x: auto;">
+            </div>
+        <div class="modal-buttons no-print">
+            <button type="button" onclick="document.getElementById('compact-report-printable-area').contentWindow?.print() || window.print()" class="btn-primary">Imprimir</button>
+            <button type="button" onclick="closeModal('compactReportModal')" class="btn-secondary">Cerrar</button>
+        </div>
+      </div>
+    </div>
+    <div id="editIncomeModal" class="modal">
+      <div class="modal-content">
+        <h3>Editar Ingreso</h3>
+        <p style="display: none;">La edición de "Adelanto por Servicio" no está disponible. Por favor, elimine y cree el registro de nuevo.</p>
+        <form class="modal-form" id="edit-income-form" onsubmit="editarIngreso(event)">
+          <input type="hidden" id="edit-income-id">
+           <div class="form-group">
+            <label>Empleado</label>
+            <select class="form-control" id="edit-income-empleado" required></select>
+          </div>
+          <div class="form-group">
+            <label>Servicio</label>
+            <select class="form-control" id="edit-income-servicio" required></select>
+          </div>
+          <div class="form-group">
+            <label>Cliente</label>
+            <select class="form-control" id="edit-income-cliente" required></select>
+          </div>
+          <div class="form-group">
+            <label>Precio Final ($)</label>
+            <input type="number" step="0.01" class="form-control" id="edit-income-precio" required>
+          </div>
+          <div class="form-group">
+            <label>Tipo de Pago</label>
+            <select class="form-control" id="edit-income-tipo-pago" required>
+              <option value="efectivo">💵 Efectivo</option>
+              <option value="tarjeta">💳 Tarjeta</option>
+              <option value="transferencia">📲 Transferencia</option>
+            </select>
+          </div>
+          <div class="modal-buttons">
+            <button type="submit" class="btn-primary">Guardar Cambios</button>
+            <button type="button" onclick="closeModal('editIncomeModal')" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="editExpenseModal" class="modal">
+      <div class="modal-content">
+        <h3>Editar Gasto</h3>
+        <form class="modal-form" id="edit-expense-form" onsubmit="editarGasto(event)">
+          <input type="hidden" id="edit-expense-id">
+          <div class="form-group">
+            <label>Tipo de Gasto</label>
+            <select class="form-control" id="edit-gasto-tipo" required>
+                <option value="">Selecciona...</option>
+                <option value="insumos">Insumos</option>
+                <option value="almuerzo">Almuerzo</option>
+                <option value="transferencia">Transferencia</option>
+                <option value="otros">Otros</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Detalle</label>
+            <input type="text" class="form-control" id="edit-gasto-detalle" required>
+          </div>
+          <div class="form-group">
+            <label>Monto ($)</label>
+            <input type="number" step="0.01" class="form-control" id="edit-gasto-monto" required>
+          </div>
+          <div class="modal-buttons">
+            <button type="submit" class="btn-primary">Guardar Cambios</button>
+            <button type="button" onclick="closeModal('editExpenseModal')" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="editAdelantoModal" class="modal">
+      <div class="modal-content">
+        <h3>Editar Adelanto</h3>
+        <form class="modal-form" id="edit-adelanto-form" onsubmit="editarAdelanto(event)">
+          <input type="hidden" id="edit-adelanto-id">
+          <div class="form-group">
+            <label>Empleado</label>
+            <select class="form-control" id="edit-adelanto-empleado" required></select>
+          </div>
+          <div class="form-group">
+            <label>Monto del Adelanto ($)</label>
+            <input type="number" step="0.01" class="form-control" id="edit-adelanto-monto" required>
+          </div>
+          <div class="form-group">
+            <label>Detalle (Opcional)</label>
+            <input type="text" class="form-control" id="edit-adelanto-detalle">
+          </div>
+          <div class="modal-buttons">
+            <button type="submit" class="btn-primary">Guardar Cambios</button>
+            <button type="button" onclick="closeModal('editAdelantoModal')" class="btn-secondary">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="notification-area" style="position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--dark);color:white;padding:1rem 1.5rem;border-radius:12px;box-shadow:var(--shadow);z-index:100;opacity:0;transition:opacity 0.4s;">Guardado</div>
+  </div>
+  <script>
+    // === ESTADO GLOBAL DE LA APLICACIÓN ===
+    let transacciones = [], empleados = [], servicios = [], clientes = [];
+    window.unsubscribeListeners = [];
+    // === AUTENTICACIÓN ===
+    async function login(){const e=document.getElementById("email").value,t=document.getElementById("password").value,n=document.getElementById("login-error");try{await window.signInWithEmailAndPassword(window.auth,e,t),n.style.display="none"}catch(e){console.error("Error de inicio de sesión:",e.message),n.style.display="block"}}
+    function logout(){confirm("¿Seguro que quieres cerrar sesión?")&&window.auth.signOut()}
+    function resetPassword(e){e.preventDefault();const t=prompt("Ingresa tu correo para restablecer la contraseña:");t&&window.sendPasswordResetEmail(window.auth,t).then(()=>alert("Se ha enviado un enlace para restablecer tu contraseña a "+t)).catch(e=>alert("Error: "+e.message))}
+    // === CARGA DE DATOS INICIAL ===
+    function cargarDatosDesdeFirebase(){console.log("Estableciendo listeners de Firebase en tiempo real...");const e=window.db;const t=window.onSnapshot(window.collection(e,"empleados"),e=>{empleados=e.docs.map(e=>({id:e.id,...e.data()}));renderEmpleadosTable();renderEmpleadosSelect();renderMantenimientoEmpleadosTable();renderReceptorAdelantoSelect();renderEmpleadosSelectMultiple()});window.unsubscribeListeners.push(t);const n=window.onSnapshot(window.collection(e,"servicios"),e=>{servicios=e.docs.map(e=>({id:e.id,...e.data()}));renderServiciosTable();renderServiciosSelect();renderMantenimientoServiciosTable();renderServiciosSelectMultiple()});window.unsubscribeListeners.push(n);const o=window.onSnapshot(window.collection(e,"clientes"),e=>{clientes=e.docs.map(e=>({id:e.id,...e.data()}));renderClientesTable();renderClientesSelect();renderMantenimientoClientesTable();renderClientesSelectMultiple()});window.unsubscribeListeners.push(o);const i=window.onSnapshot(window.collection(e,"transacciones"),e=>{transacciones=e.docs.map(e=>({id:e.id,...e.data(),timestamp:e.data().timestamp?.toDate()?e.data().timestamp.toDate():new Date}));recalcularTotalesYActualizarDashboard()});window.unsubscribeListeners.push(i)}
+    // === GESTIÓN DE PERSONAL, SERVICIOS Y CLIENTES (CRUD) ===
+    async function addEmpleado(e){e.preventDefault();const t={nombre:document.getElementById("empleado-nombre").value.trim(),rol:document.getElementById("empleado-rol").value.trim(),comision:parseFloat(document.getElementById("empleado-comision").value),telefono:document.getElementById("empleado-telefono").value.trim()};try{await window.addDoc(window.collection(window.db,"empleados"),t),showNotification(`✅ ${t.nombre} agregado`),e.target.reset()}catch(e){showNotification("❌ Error al guardar")}}
+    async function eliminarEmpleado(e){const t=empleados.find(t=>t.id===e)?.nombre||"este empleado";if(confirm(`¿Eliminar a ${t}?`))try{await window.deleteDoc(window.doc(window.db,"empleados",e)),showNotification("✅ Empleado eliminado")}catch(e){showNotification("❌ Error al eliminar")}}
+    async function editarEmpleado(e){e.preventDefault();const t=document.getElementById("edit-employee-id").value,n={nombre:document.getElementById("edit-empleado-nombre").value.trim(),rol:document.getElementById("edit-empleado-rol").value.trim(),comision:parseFloat(document.getElementById("edit-empleado-comision").value),telefono:document.getElementById("edit-empleado-telefono").value.trim()};try{await window.updateDoc(window.doc(window.db,"empleados",t),n),showNotification(`✅ ${n.nombre} actualizado`),closeModal("editEmployeeModal")}catch(e){showNotification("❌ Error al actualizar")}}
+    function abrirModalEditarEmpleado(e){document.getElementById("edit-employee-id").value=e.id,document.getElementById("edit-empleado-nombre").value=e.nombre,document.getElementById("edit-empleado-rol").value=e.rol,document.getElementById("edit-empleado-comision").value=e.comision,document.getElementById("edit-empleado-telefono").value=e.telefono,document.getElementById("edit-employee-form").onsubmit=editarEmpleado,document.getElementById("editEmployeeModal").style.display="flex"}
+    async function addServicio(e){e.preventDefault();const t={nombre:document.getElementById("servicio-nombre").value.trim(),precio:parseFloat(document.getElementById("servicio-precio").value)};try{await window.addDoc(window.collection(window.db,"servicios"),t),showNotification("✅ Servicio agregado"),e.target.reset()}catch(e){showNotification("❌ Error al guardar")}}
+    async function eliminarServicio(e){const t=servicios.find(t=>t.id===e)?.nombre||"este servicio";if(confirm(`¿Eliminar "${t}"?`))try{await window.deleteDoc(window.doc(window.db,"servicios",e)),showNotification("✅ Servicio eliminado")}catch(e){showNotification("❌ Error al eliminar")}}
+    async function editarServicio(e){e.preventDefault();const t=document.getElementById("edit-service-id").value,n={nombre:document.getElementById("edit-servicio-nombre").value.trim(),precio:parseFloat(document.getElementById("edit-servicio-precio").value)};try{await window.updateDoc(window.doc(window.db,"servicios",t),n),showNotification("✅ Servicio actualizado"),closeModal("editServiceModal")}catch(e){showNotification("❌ Error al actualizar")}}
+    function abrirModalEditarServicio(e){document.getElementById("edit-service-id").value=e.id,document.getElementById("edit-servicio-nombre").value=e.nombre,document.getElementById("edit-servicio-precio").value=e.precio,document.getElementById("edit-service-form").onsubmit=editarServicio,document.getElementById("editServiceModal").style.display="flex"}
+    async function addCliente(e){e.preventDefault();const t={nombre:document.getElementById("cliente-nombre").value.trim(),telefono:document.getElementById("cliente-telefono").value.trim()};try{await window.addDoc(window.collection(window.db,"clientes"),t),showNotification("✅ Cliente agregado"),e.target.reset()}catch(e){showNotification("❌ Error al guardar")}}
+    async function eliminarCliente(e){const t=clientes.find(t=>t.id===e)?.nombre||"este cliente";if(confirm(`¿Eliminar a ${t}?`))try{await window.deleteDoc(window.doc(window.db,"clientes",e)),showNotification("✅ Cliente eliminado")}catch(e){showNotification("❌ Error al eliminar")}}
+    async function editarCliente(e){e.preventDefault();const t=document.getElementById("edit-client-id").value,n={nombre:document.getElementById("edit-cliente-nombre").value.trim(),telefono:document.getElementById("edit-cliente-telefono").value.trim()};try{await window.updateDoc(window.doc(window.db,"clientes",t),n),showNotification("✅ Cliente actualizado"),closeModal("editClientModal")}catch(e){showNotification("❌ Error al actualizar")}}
+    function abrirModalEditarCliente(e){document.getElementById("edit-client-id").value=e.id,document.getElementById("edit-cliente-nombre").value=e.nombre,document.getElementById("edit-cliente-telefono").value=e.telefono,document.getElementById("edit-client-form").onsubmit=editarCliente,document.getElementById("editClientModal").style.display="flex"}
+    // === LÓGICA DE INGRESOS (SIMPLE Y MÚLTIPLE) ===
+    async function addIncome(e) {
+        e.preventDefault();
+        const tipoPago = document.getElementById("tipo-pago").value;
+        const monto = parseFloat(document.getElementById("precio-final").value);
+        const empleadoId = document.getElementById("empleado").value;
+        const servicioId = document.getElementById("servicio").value;
+        const clienteId = document.getElementById("cliente-select").value;
+        const empleado = empleados.find(emp => emp.id === empleadoId);
+        const servicio = servicios.find(srv => srv.id === servicioId);
+        const cliente = clientes.find(cli => cli.id === clienteId);
+        const fecha = new Date().toISOString().split("T")[0];
+        const timestamp = new Date();
+        if (tipoPago === "adelanto_servicio") {
+            const receptorId = document.getElementById("receptor-adelanto-select").value;
+            const receptor = empleados.find(emp => emp.id === receptorId);
+            if (!receptor || !empleado || !servicio) { return showNotification("❌ Debes seleccionar todos los campos para el adelanto."); }
+            if (receptorId === empleadoId) { return showNotification("❌ Un empleado no puede hacerse un servicio a sí mismo como adelanto."); }
+            const batch = window.writeBatch(window.db);
+            const ingresoRef = window.doc(window.collection(window.db, "transacciones"));
+            const gastoRef = window.doc(window.collection(window.db, "transacciones"));
+            const ingresoData = { tipo: "Ingreso", empleadoId, empleadoNombre: empleado.nombre, servicioId, servicioNombre: servicio.nombre, clienteId: receptorId, clienteNombre: `Servicio a: ${receptor.nombre}`, monto, pago: tipoPago, fecha, timestamp, linkedTransactionId: gastoRef.id };
+            const gastoData = { tipo: "Gasto", tipoGasto: "adelanto", empleadoId: receptorId, empleadoNombre: receptor.nombre, detalle: `Servicio de ${servicio.nombre} por ${empleado.nombre}`, monto, fecha, timestamp, linkedTransactionId: ingresoRef.id };
+            batch.set(ingresoRef, ingresoData);
+            batch.set(gastoRef, gastoData);
+            try {
+                await batch.commit();
+                showNotification("✅ Adelanto por servicio registrado.");
+                e.target.reset();
+                document.getElementById('receptor-adelanto-container').style.display = 'none';
+            } catch (error) { showNotification("❌ Error al registrar."); console.error("Error en batch write:", error); }
+        } else {
+            if (!empleado || !servicio || !cliente) { return showNotification("❌ Datos incompletos."); }
+            const transaccion = { tipo: "Ingreso", empleadoId, empleadoNombre: empleado.nombre, servicioId, servicioNombre: servicio.nombre, clienteId, clienteNombre: cliente.nombre, monto, pago: tipoPago, fecha, timestamp };
+            try {
+                await window.addDoc(window.collection(window.db, "transacciones"), transaccion);
+                showNotification("✅ Ingreso registrado");
+                e.target.reset();
+            } catch (error) { showNotification("❌ Error al registrar"); }
+        }
+    }
+    async function addMultipleIncome(e) {
+      e.preventDefault();
+      const clienteId = document.getElementById("multiple-cliente").value;
+      const tipoPago = document.getElementById("multiple-tipo-pago").value;
+      const cliente = clientes.find(cli => cli.id === clienteId);
+      if (!cliente) { return showNotification("❌ Selecciona un cliente válido."); }
+      const serviceItems = document.querySelectorAll('.service-item');
+      const batch = window.writeBatch(window.db);
+      const fecha = new Date().toISOString().split("T")[0];
+      const timestamp = new Date();
+      for (let item of serviceItems) {
+        const servicioId = item.querySelector('.service-select').value;
+        const empleadoId = item.querySelector('.employee-select').value;
+        const monto = parseFloat(item.querySelector('.price-input').value);
+        const servicio = servicios.find(srv => srv.id === servicioId);
+        const empleado = empleados.find(emp => emp.id === empleadoId);
+        if (!servicio || !empleado || isNaN(monto)) { return showNotification("❌ Completa todos los campos de los servicios."); }
+        const transaccionRef = doc(collection(db, "transacciones"));
+        batch.set(transaccionRef, { tipo: "Ingreso", empleadoId: empleado.id, empleadoNombre: empleado.nombre, servicioId: servicio.id, servicioNombre: servicio.nombre, clienteId: cliente.id, clienteNombre: cliente.nombre, monto, pago: tipoPago, fecha, timestamp });
+      }
+      try {
+        await batch.commit();
+        showNotification(`✅ Ingreso múltiple registrado.`);
+        document.getElementById('multiple-income-form').reset();
+        const container = document.getElementById('multiple-services-container');
+        container.innerHTML = `<h4>Servicios</h4><div class="service-item" style="display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem;"><select class="form-control service-select" required style="flex: 2;"><option value="">Selecciona un servicio...</option></select><select class="form-control employee-select" required style="flex: 2;"><option value="">Selecciona un empleado...</option></select><input type="number" step="0.01" class="form-control price-input" placeholder="Precio" required style="flex: 1;"><button type="button" class="btn-remove-service" onclick="removeServiceItem(this)" style="background: var(--danger); color: white; border: none; border-radius: 50%; width: 30px; height: 30px; font-weight: bold;">-</button></div>`;
+        setTimeout(() => { renderServiciosSelectMultiple(); renderEmpleadosSelectMultiple(); updateTotalCalculated(); }, 0);
+      } catch (error) { showNotification("❌ Error al registrar el ingreso múltiple"); }
+    }
+    async function eliminarIngreso(id) {
+        if (!confirm("¿Estás seguro de que deseas eliminar este registro? Esta acción no se puede deshacer.")) return;
+        const docRef = window.doc(window.db, "transacciones", id);
+        try {
+            const docSnap = await window.getDoc(docRef);
+            if (docSnap.exists()) {
+                const transaccion = docSnap.data();
+                if (transaccion.linkedTransactionId) {
+                    const batch = window.writeBatch(window.db);
+                    const linkedDocRef = window.doc(window.db, "transacciones", transaccion.linkedTransactionId);
+                    batch.delete(docRef);
+                    batch.delete(linkedDocRef);
+                    await batch.commit();
+                    showNotification("✅ Registro y adelanto vinculado eliminados.");
+                } else {
+                    await window.deleteDoc(docRef);
+                    showNotification("✅ Ingreso eliminado.");
+                }
+            }
+        } catch (error) { showNotification("❌ Error al eliminar."); console.error("Error al eliminar:", error); }
+    }
+    // === LÓGICA DE GASTOS Y ADELANTOS ===
+    async function addExpense(e){
+        e.preventDefault();
+        const fecha = document.getElementById('gastos-date').value || new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const time = now.toTimeString().split(' ')[0];
+        const timestamp = new Date(`${fecha}T${time}`);
+        const t = {
+            tipo:"Gasto",
+            tipoGasto:document.getElementById("tipo-gasto").value,
+            detalle:document.getElementById("detalle").value.trim(),
+            monto:parseFloat(document.getElementById("monto-gasto").value),
+            fecha: fecha,
+            timestamp: timestamp
+        };
+        if(!t.tipoGasto||!t.detalle||isNaN(t.monto)) return void showNotification("❌ Por favor, completa todos los campos.");
+        try {
+            await window.addDoc(window.collection(window.db,"transacciones"),t),showNotification("✅ Gasto registrado correctamente"),e.target.reset()
+        } catch(e) {
+            showNotification("❌ Error al registrar el gasto"),console.error("Error al agregar gasto: ",e)
+        }
+    }
+    async function eliminarGasto(id){if(!confirm("¿Estás seguro de que deseas eliminar este gasto?"))return;try{await window.deleteDoc(window.doc(window.db,"transacciones",id)),showNotification("✅ Gasto eliminado")}catch(e){showNotification("❌ Error al eliminar el gasto"),console.error("Error deleting expense:",e)}}
+    function abrirModalEditarGasto(id,gasto){document.getElementById("edit-expense-id").value=id,document.getElementById("edit-gasto-tipo").value=gasto.tipoGasto,document.getElementById("edit-gasto-detalle").value=gasto.detalle,document.getElementById("edit-gasto-monto").value=gasto.monto,document.getElementById("editExpenseModal").style.display="flex"}
+    async function editarGasto(e){e.preventDefault();const t=document.getElementById("edit-expense-id").value,n={tipoGasto:document.getElementById("edit-gasto-tipo").value,detalle:document.getElementById("edit-gasto-detalle").value.trim(),monto:parseFloat(document.getElementById("edit-gasto-monto").value)};if(!n.tipoGasto||!n.detalle||isNaN(n.monto))return void showNotification("❌ Por favor, completa todos los campos.");try{await window.updateDoc(window.doc(window.db,"transacciones",t),n),showNotification("✅ Gasto actualizado"),closeModal("editExpenseModal")}catch(e){showNotification("❌ Error al actualizar el gasto"),console.error("Error updating expense:",e)}}
+    async function addAdelanto(e){e.preventDefault();const t=document.getElementById("adelanto-empleado").value,n=empleados.find(e=>e.id===t);if(!n)return void showNotification("❌ Empleado no válido.");const o={tipo:"Gasto",tipoGasto:"adelanto",empleadoId:n.id,empleadoNombre:n.nombre,detalle:document.getElementById("detalle-adelanto").value.trim()||`Adelanto para ${n.nombre}`,monto:parseFloat(document.getElementById("monto-adelanto").value),fecha:(new Date).toISOString().split("T")[0],timestamp:new Date};try{await window.addDoc(window.collection(window.db,"transacciones"),o),showNotification(`✅ Adelanto para ${n.nombre} registrado`),e.target.reset()}catch(e){showNotification("❌ Error al registrar el adelanto")}}
+    async function eliminarAdelanto(id) {
+        if (!confirm("¿Estás seguro de que deseas eliminar este adelanto?")) return;
+        const docRef = window.doc(window.db, "transacciones", id);
+        try {
+            const docSnap = await window.getDoc(docRef);
+            if (docSnap.exists() && docSnap.data().linkedTransactionId) {
+                showNotification("❌ Este adelanto está vinculado a un servicio. Elimínalo desde el historial de Ingresos.");
+                return;
+            }
+            await window.deleteDoc(docRef);
+            showNotification("✅ Adelanto eliminado.");
+        } catch (error) {
+            showNotification("❌ Error al eliminar el adelanto.");
+        }
+    }
+    function abrirModalEditarAdelanto(id, adelanto) {
+        if (adelanto.linkedTransactionId) {
+            showNotification("❌ No puedes editar un adelanto vinculado a un servicio.");
+            return;
+        }
+        renderEmpleadosSelect();
+        document.getElementById('edit-adelanto-id').value = id;
+        document.getElementById('edit-adelanto-empleado').value = adelanto.empleadoId;
+        document.getElementById('edit-adelanto-monto').value = adelanto.monto;
+        document.getElementById('edit-adelanto-detalle').value = adelanto.detalle;
+        document.getElementById('editAdelantoModal').style.display = 'flex';
+    }
+    async function editarAdelanto(event) {
+        event.preventDefault();
+        const id = document.getElementById('edit-adelanto-id').value;
+        const empleadoId = document.getElementById('edit-adelanto-empleado').value;
+        const empleado = empleados.find(e => e.id === empleadoId);
+        if (!empleado) { return showNotification("❌ Empleado no válido."); }
+        const newData = {
+            empleadoId: empleado.id,
+            empleadoNombre: empleado.nombre,
+            monto: parseFloat(document.getElementById('edit-adelanto-monto').value),
+            detalle: document.getElementById('edit-adelanto-detalle').value.trim()
+        };
+        try {
+            await window.updateDoc(window.doc(window.db, "transacciones", id), newData);
+            showNotification("✅ Adelanto actualizado.");
+            closeModal('editAdelantoModal');
+        } catch (error) {
+            showNotification("❌ Error al actualizar el adelanto.");
+        }
+    }
+    function abrirModalEditarIngreso(id, ingreso) {
+        const form = document.getElementById('edit-income-form');
+        const p = document.querySelector('#editIncomeModal p');
+        if (ingreso.pago === 'adelanto_servicio') {
+            form.style.display = 'none';
+            p.style.display = 'block';
+        } else {
+            form.style.display = 'block';
+            p.style.display = 'none';
+            renderEmpleadosSelect();
+            renderServiciosSelect();
+            renderClientesSelect();
+            setTimeout(() => {
+                document.getElementById('edit-income-id').value = id;
+                document.getElementById('edit-income-empleado').value = ingreso.empleadoId;
+                document.getElementById('edit-income-servicio').value = ingreso.servicioId;
+                document.getElementById('edit-income-cliente').value = ingreso.clienteId;
+                document.getElementById('edit-income-precio').value = ingreso.monto;
+                document.getElementById('edit-income-tipo-pago').value = ingreso.pago;
+            }, 100);
+        }
+        document.getElementById("editIncomeModal").style.display = "flex";
+    }
+    async function editarIngreso(event) {
+        event.preventDefault();
+        const id = document.getElementById('edit-income-id').value;
+        const empleadoId = document.getElementById("edit-income-empleado").value;
+        const servicioId = document.getElementById("edit-income-servicio").value;
+        const clienteId = document.getElementById("edit-income-cliente").value;
+        const empleado = empleados.find(emp => emp.id === empleadoId);
+        const servicio = servicios.find(srv => srv.id === servicioId);
+        const cliente = clientes.find(cli => cli.id === clienteId);
+        if (!empleado || !servicio || !cliente) { return showNotification("❌ Datos incompletos."); }
+        const newData = {
+            empleadoId: empleado.id,
+            empleadoNombre: empleado.nombre,
+            servicioId: servicio.id,
+            servicioNombre: servicio.nombre,
+            clienteId: cliente.id,
+            clienteNombre: cliente.nombre,
+            monto: parseFloat(document.getElementById('edit-income-precio').value),
+            pago: document.getElementById('edit-income-tipo-pago').value
+        };
+        try {
+            await window.updateDoc(window.doc(window.db, "transacciones", id), newData);
+            showNotification("✅ Ingreso actualizado.");
+            closeModal('editIncomeModal');
+        } catch(error) {
+            showNotification("❌ Error al actualizar el ingreso.");
+        }
+    }
+    // === LÓGICA DE REPORTES ===
+    function recalcularTotalesYActualizarDashboard(){const e=(new Date).toISOString().split("T")[0];document.getElementById("today-date").textContent=(new Date(e+"T00:00:00")).toLocaleDateString("es-ES",{year:"numeric",month:"long",day:"numeric"});const t=transacciones.filter(t=>t.fecha===e);generarReporteDetallado(t,"rep"),generarDesglosePorEmpleado(t,"employee-details-container"),generarRolesDePago(t,"payment-roles-list");renderGastosTable(), renderAdelantosTable(); renderIngresosGlobalesTable(); renderTransferenciasTable();}
+    function generateHistoricalReport(){const e=document.getElementById("start-date").value,t=document.getElementById("end-date").value;if(!e||!t)return void showNotification("❌ Por favor selecciona ambas fechas.");if(e>t)return void showNotification("❌ La fecha de inicio no puede ser posterior a la fecha de fin.");const n=transacciones.filter(t=>t.fecha>=e&&t.fecha<=t),o=document.getElementById("historical-report-container");if(0===n.length)return o.classList.remove("active"),void showNotification("ℹ️ No hay transacciones en el período seleccionado.");const a=`${(new Date(e+"T00:00:00")).toLocaleDateString()} al ${(new Date(t+"T00:00:00")).toLocaleDateString()}`;document.getElementById("report-period").textContent=a,document.querySelectorAll(".report-period-text").forEach(e=>e.textContent=a),generarReporteDetallado(n,"hist-rep"),generarDesglosePorEmpleado(n,"historical-employee-details-container"),generarRolesDePago(n,"historical-payment-roles-list"),o.classList.add("active")}
+    function generarReporteDetallado(e,t){let n=0,o=0;const a={efectivo:0,tarjeta:0,transferencia:0,adelanto_servicio:0},d={insumos:0,almuerzo:0,transferencia:0,adelanto:0,otros:0, transferencia_recibida: 0};e.forEach(e=>{"Ingreso"===e.tipo?(n+=e.monto,a.hasOwnProperty(e.pago)&&(a[e.pago]+=e.monto)):"Gasto"===e.tipo&&(o+=e.monto,d.hasOwnProperty(e.tipoGasto)?d[e.tipoGasto]+=e.monto:d.otros+=e.monto)});const totalTransferenciasRecibidas = d.transferencia_recibida;document.getElementById(`${t}-ingresos-desglose`).innerHTML=`
+            <tr><td>💵 Efectivo</td><td>$${a.efectivo.toFixed(2)}</td></tr><tr><td>💳 Tarjeta</td><td>$${a.tarjeta.toFixed(2)}</td></tr><tr><td>📲 Transferencia</td><td>$${a.transferencia.toFixed(2)}</td></tr><tr><td>👩‍💼 Adelanto por Servicio</td><td>$${a.adelanto_servicio.toFixed(2)}</td></tr><tr style="font-weight: bold; border-top: 2px solid var(--primary);"><td>Total Ingresos</td><td>$${n.toFixed(2)}</td></tr>`,document.getElementById(`${t}-gastos-desglose`).innerHTML=`
+            <tr><td>Insumos</td><td>$${d.insumos.toFixed(2)}</td></tr><tr><td>Almuerzo</td><td>$${d.almuerzo.toFixed(2)}</td></tr><tr><td>Adelantos</td><td>$${d.adelanto.toFixed(2)}</td></tr><tr><td>Transferencias (Gastos)</td><td>$${d.transferencia.toFixed(2)}</td></tr><tr><td>Transferencias Recibidas</td><td style="color: var(--success);">- $${totalTransferenciasRecibidas.toFixed(2)}</td></tr><tr><td>Otros</td><td>$${d.otros.toFixed(2)}</td></tr><tr style="font-weight: bold; border-top: 2px solid var(--primary);"><td>Total Gastos</td><td>$${o.toFixed(2)}</td></tr>`;const i=document.getElementById(`${t}-efectivo`)||document.getElementById(`${t}-balance`);i&&(i.textContent="rep"==t?(a.efectivo-o).toFixed(2):(n-o).toFixed(2))}
+    function generarDesglosePorEmpleado(e,t){const n=document.getElementById(t);n.innerHTML="";const o=e.filter(e=>"Ingreso"===e.tipo),a={};o.forEach(e=>{if(!a[e.empleadoId]){const t=empleados.find(t=>t.id===e.empleadoId);a[e.empleadoId]={nombre:t?.nombre||"Desconocido",comisionPct:t?.comision||0,totalRealizado:0}}a[e.empleadoId].totalRealizado+=e.monto});const d=Object.values(a).sort((e,t)=>t.totalRealizado-e.totalRealizado);if(0===d.length)return void(n.innerHTML='<p style="text-align: center; color: var(--gray); padding: 1rem;">No hay ingresos de empleados en este período.</p>');d.forEach(e=>{const t=e.totalRealizado*e.comisionPct/100;n.innerHTML+=`<div class="employee-detail"><div class="employee-name">${e.nombre}</div><div class="employee-stats"><span>Total Realizado:</span><span>$${e.totalRealizado.toFixed(2)}</span></div><div class="employee-stats"><span>Comisión (${e.comisionPct}%):</span><span class="commission-value">$${t.toFixed(2)}</span></div></div>`})}
+    function generarRolesDePago(e,t){const n=document.getElementById(t);n.innerHTML="";const o=calcularPagosFinales(e);if(0===Object.keys(o).length)return void(n.innerHTML='<p style="text-align: center; color: var(--gray);">No hay pagos pendientes en este período.</p>');const a=Object.values(o).sort((e,t)=>t.pagoFinal-e.pagoFinal);a.forEach(e=>{n.innerHTML+=`<div class="employee-detail"><div class="employee-name">${e.nombre}</div><div class="employee-stats"><span>Comisión Ganada:</span><span>$${e.totalComision.toFixed(2)}</span></div><div class="employee-stats"><span>Adelantos:</span><span style="color: var(--danger);">- $${e.totalAdelantos.toFixed(2)}</span></div><div class="employee-stats" style="font-weight:bold; margin-top: 0.5rem; border-top: 1px solid #eee; padding-top: 0.5rem;"><span>TOTAL A PAGAR:</span><span style="color: var(--primary);">$${e.pagoFinal.toFixed(2)}</span></div></div>`})}
+    function calcularPagosFinales(e){const t=e.filter(e=>"Ingreso"===e.tipo),n=e.filter(e=>"adelanto"===e.tipoGasto&&e.empleadoId),o={};return t.forEach(e=>{const t=e.empleadoId;if(!o[t]){const n=empleados.find(e=>e.id===t);o[t]={id:t,nombre:n?.nombre||"Desconocido",comisionPct:n?.comision||0,totalRealizado:0,totalComision:0,totalAdelantos:0,pagoFinal:0}}o[t].totalRealizado+=e.monto}),Object.values(o).forEach(e=>{e.totalComision=e.totalRealizado*e.comisionPct/100}),n.forEach(e=>{o[e.empleadoId]&&(o[e.empleadoId].totalAdelantos+=e.monto)}),Object.values(o).forEach(e=>{e.pagoFinal=e.totalComision-e.totalAdelantos}),o}
+    function getCompactReportData(e){const t={employeeRows:{},generalGastos:[],generalTransfers:[],totals:{barbero:0,manicurista:0,estilista:0,totalDia:0,numTickets:0,gastos:0,transferencias:0,adelantos:0,totalIngresos:0,totalEgresos:0,efectivoEntregar:0}};empleados.forEach(e=>{t.employeeRows[e.id]={nombre:e.nombre,rol:e.rol,barbero:0,manicurista:0,estilista:0,totalDia:0,numTickets:0,adelanto:0}});let n=0;return e.forEach(e=>{"Ingreso"===e.tipo?(t.employeeRows[e.empleadoId]&&(t.employeeRows[e.empleadoId].hasOwnProperty(t.employeeRows[e.empleadoId].rol.toLowerCase())&&(t.employeeRows[e.empleadoId][t.employeeRows[e.empleadoId].rol.toLowerCase()]+=e.monto),t.employeeRows[e.empleadoId].totalDia+=e.monto,t.employeeRows[e.empleadoId].numTickets++),t.totals.totalIngresos+=e.monto,"efectivo"===e.pago&&(n+=e.monto)):"Gasto"===e.tipo&&("adelanto"===e.tipoGasto&&t.employeeRows[e.empleadoId]?t.employeeRows[e.empleadoId].adelanto+=e.monto:"transferencia"===e.tipoGasto?t.generalTransfers.push({detalle:e.detalle,monto:e.monto}):t.generalGastos.push({detalle:e.detalle,monto:e.monto}))}),Object.values(t.employeeRows).forEach(e=>{t.totals.barbero+=e.barbero,t.totals.manicurista+=e.manicurista,t.totals.estilista+=e.estilista,t.totals.totalDia+=e.totalDia,t.totals.numTickets+=e.numTickets,t.totals.adelantos+=e.adelanto}),t.totals.gastos=t.generalGastos.reduce((e,t)=>e+t.monto,0),t.totals.transferencias=t.generalTransfers.reduce((e,t)=>e+t.monto,0),t.totals.totalEgresos=t.totals.gastos+t.totals.transferencias+t.totals.adelantos,t.totals.efectivoEntregar=n-t.totals.totalEgresos,t}
+    function renderCompactReport(e,t){const n=document.getElementById("compact-report-container");document.getElementById("compact-report-title").textContent=`Reporte Compacto (${t})`;const o=Math.max(Object.keys(e.employeeRows).length,e.generalGastos.length,e.generalTransfers.length),a=Object.values(e.employeeRows);let d=`<table class="compact-report-table"><thead><tr>
+            <th>NOMBRES</th><th>BARBERO</th><th>MANICURISTA</th><th>ESTILISTA</th><th>TOTAL DÍA</th><th>N. TICKET</th><th>EXTRAS</th>
+            <th>GASTOS</th><th>DETALLE</th><th>TRANSFE</th><th>DETALLE</th><th>ADELANT.</th><th>EMPLEADO</th>
+        </tr></thead><tbody>`;for(let t=0;t<o;t++){const n=a[t],o=e.generalGastos[t],i=e.generalTransfers[t];d+=`<tr>
+                <td class="employee-name-col">${n?n.nombre:""}</td>
+                <td>${n&&n.barbero>0?n.barbero.toFixed(2):""}</td>
+                <td>${n&&n.manicurista>0?n.manicurista.toFixed(2):""}</td>
+                <td>${n&&n.estilista>0?n.estilista.toFixed(2):""}</td>
+                <td class="total-col">${n&&n.totalDia>0?n.totalDia.toFixed(2):""}</td>
+                <td>${n&&n.numTickets>0?n.numTickets:""}</td>
+                <td></td>
+                <td>${o?o.monto.toFixed(2):""}</td>
+                <td>${o?o.detalle:""}</td>
+                <td>${i?i.monto.toFixed(2):""}</td>
+                <td>${i?i.detalle:""}</td>
+                <td>${n&&n.adelanto>0?n.adelanto.toFixed(2):""}</td>
+                <td>${n&&n.adelanto>0?n.nombre:""}</td>
+            </tr>`}d+=`</tbody><tfoot>
+            <tr>
+                <td>TOTALES</td>
+                <td>${e.totals.barbero.toFixed(2)}</td><td>${e.totals.manicurista.toFixed(2)}</td><td>${e.totals.estilista.toFixed(2)}</td>
+                <td class="total-col">${e.totals.totalDia.toFixed(2)}</td><td>${e.totals.numTickets}</td><td></td>
+                <td>${e.totals.gastos.toFixed(2)}</td><td></td><td>${e.totals.transferencias.toFixed(2)}</td><td></td>
+                <td>${e.totals.adelantos.toFixed(2)}</td><td></td>
+            </tr>
+            <tr>
+               <td colspan="10" class="empty-cell"></td>
+               <td style="font-weight: bold; text-align: right;">TOTAL EGRESOS</td>
+               <td colspan="2" class="total-egresos-cell">${e.totals.totalEgresos.toFixed(2)}</td>
+            </tr>
+             <tr>
+               <td colspan="10" class="empty-cell"></td>
+               <td style="font-weight: bold; text-align: right;">EFECTIVO A ENTREGAR</td>
+               <td colspan="2" class="efectivo-entregar-cell">${e.totals.efectivoEntregar.toFixed(2)}</td>
+            </tr>
+        </tfoot></table>`,n.innerHTML=d,document.getElementById("compactReportModal").style.display="flex"}
+    function abrirReporteCompactoHoy(){const e=(new Date).toISOString().split("T")[0],t=(new Date(e+"T00:00:00")).toLocaleDateString("es-ES",{day:"2-digit",month:"2-digit",year:"numeric"}),n=transacciones.filter(t=>t.fecha===e),o=getCompactReportData(n);renderCompactReport(o,t)}
+    function abrirReporteCompactoHistorico(){const e=document.getElementById("start-date").value,t=document.getElementById("end-date").value;if(!e||!t)return void showNotification("❌ Selecciona un período para ver el reporte.");const n=`${(new Date(e+"T00:00:00")).toLocaleDateString()} al ${(new Date(t+"T00:00:00")).toLocaleDateString()}`,o=transacciones.filter(t=>t.fecha>=e&&t.fecha<=t),a=getCompactReportData(o);renderCompactReport(a,n)}
+    // === LÓGICA DE NAVEGACIÓN Y UI ===
+    function goTo(e){document.querySelectorAll(".screen").forEach(e=>e.classList.remove("active")),document.getElementById(e)?.classList.add("active")}
+    function showScreen(e){
+        goTo(e);
+        const today = new Date().toISOString().split('T')[0];
+        if (e === 'ingresos') {
+            document.getElementById('ingresos-date').value = today;
+            renderIngresosGlobalesTable();
+            renderTransferenciasTable();
+        }
+        if (e === 'gastos') {
+            document.getElementById('gastos-date').value = today;
+            renderGastosTable();
+        }
+        if("mantenimiento"===e) document.querySelector(".maintenance-tab.active")?.click();
+        if("reportes"===e) {
+            recalcularTotalesYActualizarDashboard();
+            document.getElementById("historical-report-container").classList.remove("active");
+            document.getElementById("start-date").value="";
+            document.getElementById("end-date").value="";
+        }
+    }
+    function showNotification(e){const t=document.getElementById("notification-area");t.textContent=e,t.style.opacity=1,setTimeout(()=>t.style.opacity=0,3e3)}
+    function closeModal(e){document.getElementById(e).style.display="none"}
+    function openSendReportModal() {
+        const select = document.getElementById("report-employee-select");
+        if (!select) return;
+        select.innerHTML = '<option value="">Selecciona un empleado...</option>';
+        empleados.forEach(e => {
+            if(e.telefono) {
+                const option = document.createElement("option");
+                option.value = e.id;
+                option.textContent = e.nombre;
+                select.appendChild(option);
+            }
+        });
+        document.getElementById("sendReportModal").style.display = "flex";
+    }
+    function openCloseDateModal() {
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('close-date-input').value = today;
+        document.getElementById('closeDateModal').style.display = 'flex';
+    }
+    function proceedToClose() {
+        const selectedDate = document.getElementById('close-date-input').value;
+        const today = new Date().toISOString().split('T')[0];
+        if (!selectedDate) {
+            showNotification("❌ Por favor, selecciona una fecha.");
+            return;
+        }
+        if (selectedDate === today) {
+            openSendReportModal();
+        } else {
+            showNotification(`✅ Caja cerrada para ${selectedDate}. No se envía reporte por ser una fecha anterior.`);
+        }
+        closeModal('closeDateModal');
+    }
+    async function sendReportToSelectedEmployee() {
+        const employeeId = document.getElementById("report-employee-select").value;
+        if (!employeeId) {
+            showNotification("❌ Por favor, selecciona un empleado.");
+            return;
+        }
+        const empleado = empleados.find(e => e.id === employeeId);
+        if (!empleado || !empleado.telefono) {
+            showNotification("❌ El empleado seleccionado no tiene un número de teléfono válido.");
+            return;
+        }
+        const e = (new Date).toISOString().split("T")[0];
+        const t = transacciones.filter(t => t.fecha === e);
+        let n = 0, o = 0;
+        t.forEach(e => { "Ingreso" === e.tipo && "efectivo" === e.pago ? n += e.monto : "Gasto" === e.tipo && (o += e.monto) });
+        const a = (n - o).toFixed(2);
+        const d = (new Date(e + "T00:00:00")).toLocaleDateString("es-ES", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+        let i = `¡Hola! 👋 Reporte de caja del día:
+*Fecha:* ${d}
+*Monto a entregar:* $${a}
+¡Excelente trabajo! Nos vemos mañana. ✨
+Att: ML-Spa Peluquería & Barbería`;
+        const r = `https://wa.me/${empleado.telefono}?text=${encodeURIComponent(i)}`;
+        window.open(r, "_blank");
+        closeModal('sendReportModal');
+        showNotification("✅ Abriendo WhatsApp para enviar el reporte a " + empleado.nombre);
+    }
+    // === FUNCIÓN CORREGIDA DEFINITIVA: Imprime DIRECTAMENTE el reporte compacto ===
+    function printReport(type) {
+        let data, title;
+        if (type === 'diario') {
+            const today = new Date().toISOString().split('T')[0];
+            data = getCompactReportData(transacciones.filter(t => t.fecha === today));
+            title = `Reporte Compacto (${new Date(today+'T00:00:00').toLocaleDateString("es-ES")})`;
+        } else { // historico
+            const startDate = document.getElementById("start-date").value;
+            const endDate = document.getElementById("end-date").value;
+            if (!startDate || !endDate) return showNotification("❌ Selecciona un período para imprimir.");
+            data = getCompactReportData(transacciones.filter(t => t.fecha >= startDate && t.fecha <= endDate));
+            title = `Reporte Compacto (${new Date(startDate+'T00:00:00').toLocaleDateString()} - ${new Date(endDate+'T00:00:00').toLocaleDateString()})`;
+        }
+
+        // Usamos el contenedor REAL que está en el DOM
+        const realContainer = document.getElementById('compact-report-container');
+        // Guardamos el contenido original para restaurarlo después
+        const originalContent = realContainer.innerHTML;
+
+        // Renderizamos el reporte en el contenedor real
+        renderCompactReport(data, title, realContainer);
+
+        // Extraemos la tabla generada
+        const tableToPrint = realContainer.querySelector('table');
+        if (!tableToPrint) {
+            showNotification("❌ Error: No se pudo generar la tabla para imprimir.");
+            realContainer.innerHTML = originalContent; // Restauramos el contenido original
+            return;
+        }
+
+        // Creamos una ventana de impresión completamente nueva
+        const printWindow = window.open('', '_blank');
+        printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>${title}</title>
+                <style>
+                    @page {
+                        size: landscape;
+                        margin: 0.8cm;
+                    }
+                    body {
+                        font-family: Arial, sans-serif;
+                        margin: 20px;
+                        background: #fff !important;
+                        color: #000 !important;
+                    }
+                    table {
+                        width: 100%;
+                        border-collapse: collapse;
+                        font-size: 12px;
+                    }
+                    th, td {
+                        border: 1px solid #000;
+                        padding: 8px;
+                        text-align: center;
+                        vertical-align: top;
+                    }
+                    thead th {
+                        background-color: #f2f2f2;
+                        font-weight: bold;
+                    }
+                    tfoot td {
+                        font-weight: bold;
+                    }
+                    .employee-name-col {
+                        text-align: left;
+                        font-weight: bold;
+                    }
+                    .total-col {
+                        font-weight: bold;
+                        background-color: #f8f9fa;
+                    }
+                    .empty-cell {
+                        background-color: #f8f9fa;
+                        border: 1px solid #000;
+                    }
+                    .total-egresos-cell {
+                        background-color: #e63946 !important;
+                        color: white !important;
+                        font-size: 14px;
+                    }
+                    .efectivo-entregar-cell {
+                        background-color: #27ae60 !important;
+                        color: white !important;
+                        font-size: 14px;
+                    }
+                    h2 {
+                        text-align: center;
+                        margin-bottom: 20px;
+                    }
+                </style>
+            </head>
+            <body>
+                <h2>${title}</h2>
+                ${tableToPrint.outerHTML}
+            </body>
+            </html>
+        `);
+
+        printWindow.document.close();
+        printWindow.focus();
+
+        // Limpiamos el contenedor real inmediatamente
+        realContainer.innerHTML = originalContent;
+
+        // Imprimimos automáticamente después de cargar
+        printWindow.onload = function() {
+            printWindow.print();
+        };
+    }
+    function printSection(elementId) {
+      const element = document.getElementById(elementId);
+      if (element) {
+        document.body.classList.add("is-printing");
+        element.classList.add("printing-now");
+        window.print();
+      } else {
+        console.error("Element to print not found:", elementId);
+      }
+    }
+    window.addEventListener("afterprint",()=>{document.body.classList.remove("is-printing");const e=document.querySelector(".printing-now");e&&e.classList.remove("printing-now")});
+    document.addEventListener("DOMContentLoaded",()=>{
+        const e=document.body,t=t=>{e.classList.toggle("dark-mode","dark-mode"===t)},n=localStorage.getItem("ml-spa-theme")||"light-mode";t(n),document.querySelectorAll(".theme-toggle-btn").forEach(n=>{n.addEventListener("click",()=>{let n=e.classList.contains("dark-mode")?"light-mode":"dark-mode";localStorage.setItem("ml-spa-theme",n),t(n)})});const o=(new Date).toISOString().split("T")[0];document.getElementById("start-date").value=o,document.getElementById("end-date").value=o;const a=document.getElementById("tipo-pago"),d=document.getElementById("receptor-adelanto-container");a.addEventListener("change",()=>{d.style.display="adelanto_servicio"===a.value?"block":"none"})
+        document.getElementById('ingresos-date').addEventListener('change', () => {
+            renderIngresosGlobalesTable();
+            renderTransferenciasTable();
+        });
+        document.getElementById('gastos-date').addEventListener('change', renderGastosTable);
+    });
+    // === RENDERIZADO DE ELEMENTOS DINÁMICOS ===
+    function renderEmpleadosSelect(){const selects=[document.getElementById("empleado"),document.getElementById("adelanto-empleado"), document.getElementById('edit-adelanto-empleado'), document.getElementById('edit-income-empleado'), document.getElementById('global-empleado')];selects.forEach(s=>{if(!s)return;const currentValue = s.value; s.innerHTML='<option value="">Selecciona...</option>';empleados.forEach(e=>{const o=document.createElement("option");o.value=e.id,o.textContent=`${e.nombre} (${e.rol})`,s.appendChild(o)}); s.value = currentValue;})}
+    function renderServiciosSelect(){const selects = [document.getElementById("servicio"), document.getElementById('edit-income-servicio')]; selects.forEach(s => { if(!s) return; const currentValue = s.value; s.innerHTML='<option value="">Selecciona...</option>';servicios.forEach(serv=>{const o=document.createElement("option");o.value=serv.id,o.textContent=`${serv.nombre} - $${serv.precio.toFixed(2)}`,s.appendChild(o)}); s.value = currentValue; }); document.getElementById("servicio")?.addEventListener("change",t=>{const n=t.target.value,o=servicios.find(e=>e.id===n);o&&(document.getElementById("precio-final").value=o.precio.toFixed(2))})}
+    function renderClientesSelect(){const selects=[document.getElementById("cliente-select"),document.getElementById("multiple-cliente"), document.getElementById('edit-income-cliente')];selects.forEach(s=>{if(!s)return; const currentValue = s.value; s.innerHTML='<option value="">Selecciona...</option>';clientes.forEach(c=>{const o=document.createElement("option");o.value=c.id,o.textContent=c.nombre,s.appendChild(o)}); s.value = currentValue;})}
+    function renderReceptorAdelantoSelect(){const select=document.getElementById("receptor-adelanto-select");if(!select)return;select.innerHTML='<option value="">Selecciona...</option>';empleados.forEach(e=>{const o=document.createElement("option");o.value=e.id,o.textContent=e.nombre,select.appendChild(o)})}
+    function renderIngresosTable(){const tbody=document.querySelector("#ingresos-table tbody");if(!tbody)return;tbody.innerHTML="";const ingresos=transacciones.filter(t=>"Ingreso"===t.tipo).sort((a,b)=>b.timestamp-a.timestamp);const getPagoIcono=pago=>{switch(pago){case"efectivo":return"💵";case"tarjeta":return"💳";case"transferencia":return"📲";case"adelanto_servicio":return"👩‍💼";default:return""}};ingresos.forEach(ingreso=>{const tr=document.createElement("tr");const fecha=(new Date(ingreso.fecha+"T00:00:00")).toLocaleDateString("es-ES");tr.innerHTML=`<td>${fecha}</td><td>${ingreso.empleadoNombre}</td><td>${ingreso.servicioNombre}</td><td>${ingreso.clienteNombre}</td><td>$${ingreso.monto.toFixed(2)}</td><td>${getPagoIcono(ingreso.pago)}</td><td><button class="btn-action" onclick='abrirModalEditarIngreso("${ingreso.id}", ${JSON.stringify(ingreso).replace(/"/g,"&quot;")})' title="Editar Ingreso"><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarIngreso('${ingreso.id}')" title="Eliminar Ingreso"><span class="material-symbols-outlined">delete</span></button></td>`,tbody.appendChild(tr)})}
+    function addServiceItem(){const e=document.getElementById("multiple-services-container"),t=document.createElement("div");t.className="service-item",t.style.display="flex",t.style.gap=".5rem",t.style.alignItems="center",t.style.marginBottom=".5rem",t.innerHTML=`<select class="form-control service-select" required style="flex:2"><option value="">Selecciona un servicio...</option></select><select class="form-control employee-select" required style="flex:2"><option value="">Selecciona un empleado...</option></select><input type="number" step="0.01" class="form-control price-input" placeholder="Precio" required style="flex:1"><button type="button" class="btn-remove-service" onclick="removeServiceItem(this)" style="background:var(--danger);color:white;border:none;border-radius:50%;width:30px;height:30px;font-weight:700">-</button>`,e.appendChild(t);const n=t.querySelector(".service-select"),o=t.querySelector(".employee-select");servicios.forEach(e=>{const t=document.createElement("option");t.value=e.id,t.textContent=`${e.nombre} - $${e.precio.toFixed(2)}`,n.appendChild(t)}),empleados.forEach(e=>{const t=document.createElement("option");t.value=e.id,t.textContent=`${e.nombre} (${e.rol})`,o.appendChild(t)}),n.addEventListener("change",function(){const e=servicios.find(e=>e.id===this.value);e&&(this.parentElement.querySelector(".price-input").value=e.precio.toFixed(2),updateTotalCalculated())}),t.querySelector(".price-input").addEventListener("input",updateTotalCalculated)}
+    function removeServiceItem(e){document.querySelectorAll(".service-item").length>1?(e.parentElement.remove(),updateTotalCalculated()):showNotification("ℹ️ Debes tener al menos un servicio.")}
+    function updateTotalCalculated(){let e=0;document.querySelectorAll(".price-input").forEach(t=>{const n=parseFloat(t.value);isNaN(n)||!n||(e+=n)}),document.getElementById("total-calculated").textContent=`Total: $${e.toFixed(2)}`}
+    function renderEmpleadosSelectMultiple(){document.querySelectorAll(".employee-select").forEach(e=>{e.innerHTML='<option value="">Selecciona un empleado...</option>';empleados.forEach(t=>{const n=document.createElement("option");n.value=t.id,n.textContent=`${t.nombre} (${t.rol})`,e.appendChild(n)})})}
+    function renderServiciosSelectMultiple(){document.querySelectorAll(".service-select").forEach(e=>{e.innerHTML='<option value="">Selecciona un servicio...</option>';servicios.forEach(t=>{const n=document.createElement("option");n.value=t.id,n.textContent=`${t.nombre} - $${t.precio.toFixed(2)}`,e.appendChild(n)}),e.addEventListener("change",function(){const t=servicios.find(t=>t.id===this.value);t&&(this.parentElement.querySelector(".price-input").value=t.precio.toFixed(2),updateTotalCalculated())})})}
+    function renderGastosTable() {
+        const tbody = document.querySelector("#gastos-table tbody");
+        if (!tbody) return;
+        const selectedDate = document.getElementById('gastos-date').value || new Date().toISOString().split('T')[0];
+        const title = document.getElementById('gastos-history-title');
+        title.textContent = `Historial de Gastos (${new Date(selectedDate+'T00:00:00').toLocaleDateString("es-ES")})`;
+        const gastos = transacciones.filter(g => g.tipo === "Gasto" && g.fecha === selectedDate && g.tipoGasto !== "adelanto" && g.tipoGasto !== "transferencia_recibida").sort((a, b) => b.timestamp - a.timestamp);
+        tbody.innerHTML = "";
+        gastos.forEach(gasto => {
+            const tr = document.createElement("tr");
+            const hora = (new Date(gasto.timestamp)).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+            tr.innerHTML = `<td>${hora}</td><td>${gasto.tipoGasto}</td><td>${gasto.detalle}</td><td>$${gasto.monto.toFixed(2)}</td><td><button class="btn-action" onclick='abrirModalEditarGasto("${gasto.id}", ${JSON.stringify(gasto).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarGasto('${gasto.id}')"><span class="material-symbols-outlined">delete</span></button></td>`;
+            tbody.appendChild(tr);
+        });
+    }
+    function renderAdelantosTable(){const tbody=document.querySelector("#adelantos-table tbody");if(!tbody)return;const today=(new Date).toISOString().split("T")[0];const adelantos=transacciones.filter(t=>t.tipo==="Gasto"&&t.tipoGasto==="adelanto"&&t.fecha===today).sort((a,b)=>b.timestamp-a.timestamp);tbody.innerHTML="";adelantos.forEach(adelanto=>{const tr=document.createElement("tr");const hora=(new Date(adelanto.timestamp)).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"});tr.innerHTML=`<td>${hora}</td><td>${adelanto.empleadoNombre}</td><td>${adelanto.detalle}</td><td>$${adelanto.monto.toFixed(2)}</td><td><button class="btn-action" onclick='abrirModalEditarAdelanto("${adelanto.id}",${JSON.stringify(adelanto).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarAdelanto('${adelanto.id}')"><span class="material-symbols-outlined">delete</span></button></td>`,tbody.appendChild(tr)})}
+    function renderEmpleadosTable(){const e=document.querySelector("#empleados-table tbody");e&&(e.innerHTML="",empleados.forEach(t=>{const n=document.createElement("tr");n.innerHTML=`<td>${t.nombre}</td><td>${t.rol}</td><td>${t.comision}%</td><td>${t.telefono}</td><td><button class="btn-action" onclick='abrirModalEditarEmpleado(${JSON.stringify(t).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarEmpleado('${t.id}')"><span class="material-symbols-outlined">delete</span></button></td>`,e.appendChild(n)}))}
+    function renderServiciosTable(){const e=document.querySelector("#servicios-table tbody");e&&(e.innerHTML="",servicios.forEach(t=>{const n=document.createElement("tr");n.innerHTML=`<td>${t.nombre}</td><td>$${t.precio.toFixed(2)}</td><td><button class="btn-action" onclick='abrirModalEditarServicio(${JSON.stringify(t).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarServicio('${t.id}')"><span class="material-symbols-outlined">delete</span></button></td>`,e.appendChild(n)}))}
+    function renderClientesTable(){const e=document.querySelector("#clientes-table tbody");e&&(e.innerHTML="",clientes.forEach(t=>{const n=document.createElement("tr");n.innerHTML=`<td>${t.nombre}</td><td>${t.telefono}</td><td><button class="btn-action" onclick='abrirModalEditarCliente(${JSON.stringify(t).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarCliente('${t.id}')"><span class="material-symbols-outlined">delete</span></button></td>`,e.appendChild(n)}))}
+    function renderMantenimientoEmpleadosTable(){const e=document.querySelector("#mantenimiento-empleados-table tbody");e&&(e.innerHTML="",empleados.forEach(t=>{const n=document.createElement("tr");n.innerHTML=`<td>${t.nombre}</td><td>${t.rol}</td><td>${t.comision}%</td><td>${t.telefono}</td><td><button class="btn-action" onclick='abrirModalEditarEmpleado(${JSON.stringify(t).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarEmpleado('${t.id}')"><span class="material-symbols-outlined">delete</span></button></td>`,e.appendChild(n)}))}
+    function renderMantenimientoServiciosTable(){const e=document.querySelector("#mantenimiento-servicios-table tbody");e&&(e.innerHTML="",servicios.forEach(t=>{const n=document.createElement("tr");n.innerHTML=`<td>${t.nombre}</td><td>$${t.precio.toFixed(2)}</td><td><button class="btn-action" onclick='abrirModalEditarServicio(${JSON.stringify(t).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarServicio('${t.id}')"><span class="material-symbols-outlined">delete</span></button></td>`,e.appendChild(n)}))}
+    function renderMantenimientoClientesTable(){const e=document.querySelector("#mantenimiento-clientes-table tbody");e&&(e.innerHTML="",clientes.forEach(t=>{const n=document.createElement("tr");n.innerHTML=`<td>${t.nombre}</td><td>${t.telefono}</td><td><button class="btn-action" onclick='abrirModalEditarCliente(${JSON.stringify(t).replace(/"/g,"&quot;")})'><span class="material-symbols-outlined">edit</span></button><button class="btn-action btn-danger" onclick="eliminarCliente('${t.id}')"><span class="material-symbols-outlined">delete</span></button></td>`,e.appendChild(n)}))}
+    function showMaintenanceTab(e){document.querySelectorAll(".maintenance-content").forEach(e=>e.classList.remove("active")),document.querySelectorAll(".maintenance-tab").forEach(e=>e.classList.remove("active")),document.getElementById(`mantenimiento-${e}`).classList.add("active"),event.target.classList.add("active")}
+    function imprimirRolesDePagoHoy(){const e=(new Date).toISOString().split("T")[0],t=(new Date(e+"T00:00:00")).toLocaleDateString("es-ES",{year:"numeric",month:"long",day:"numeric"}),n=transacciones.filter(t=>t.fecha===e);abrirModalRolesDePagoParaImprimir(n,t)}
+    function imprimirRolesDePagoHistorico(){const e=document.getElementById("start-date").value,t=document.getElementById("end-date").value;if(!e||!t)return void showNotification("❌ Selecciona un período para imprimir los roles.");const n=`${(new Date(e+"T00:00:00")).toLocaleDateString()} al ${(new Date(t+"T00:00:00")).toLocaleDateString()}`,o=transacciones.filter(t=>t.fecha>=e&&t.fecha<=t);abrirModalRolesDePagoParaImprimir(o,n)}
+    function abrirModalRolesDePagoParaImprimir(e,t){const n=document.getElementById("printable-roles-container");n.innerHTML="";const o=calcularPagosFinales(e);if(0===Object.keys(o).length)return void showNotification("ℹ️ No hay roles de pago para generar en este período.");const a=Object.values(o).sort((e,t)=>e.nombre.localeCompare(t.nombre));a.forEach(e=>{const o=document.createElement("div");o.className="payslip",o.innerHTML=`<div class="payslip-header"><img src="logo.png" alt="Logo ML Spa" style="width: 80px; height: 80px; border-radius: 50%; margin-bottom: 10px;"><h3>ML Spa - Barbería y Peluquería</h3><p>Rol de Pago de Empleado</p></div><div class="payslip-details"><span><strong>Empleado:</strong> ${e.nombre}</span><span><strong>Período:</strong> ${t}</span></div><table class="payslip-table"><thead><tr><th>Descripción</th><th>Valor</th></tr></thead><tbody><tr><td>Total Generado en Servicios</td><td>$${e.totalRealizado.toFixed(2)}</td></tr><tr><td>Comisión Ganada (${e.comisionPct}%)</td><td>$${e.totalComision.toFixed(2)}</td></tr><tr><td>(-) Total Adelantos</td><td style="color: #d63031;">-$${e.totalAdelantos.toFixed(2)}</td></tr></tbody></table><div class="payslip-total">TOTAL A PAGAR: $${e.pagoFinal.toFixed(2)}</div><div class="payslip-signature"><div class="line">Firma del Empleado</div></div>`,n.appendChild(o)}),document.getElementById("printableReportModal").style.display="flex"}
+    async function addGlobalIncome(e) {
+        e.preventDefault();
+        const empleadoId = document.getElementById("global-empleado").value;
+        const monto = parseFloat(document.getElementById("global-total-efectivo").value);
+        const empleado = empleados.find(emp => emp.id === empleadoId);
+        if (!empleado) return showNotification("❌ Selecciona un empleado válido.");
+        const fecha = document.getElementById('ingresos-date').value || new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const time = now.toTimeString().split(' ')[0];
+        const timestamp = new Date(`${fecha}T${time}`);
+        const transaccion = { tipo: "Ingreso", subtipo: "global", empleadoId, empleadoNombre: empleado.nombre, monto, pago: "efectivo", fecha, timestamp };
+        try {
+            await window.addDoc(window.collection(window.db, "transacciones"), transaccion);
+            showNotification(`✅ Ingreso global de $${monto.toFixed(2)} registrado para ${empleado.nombre}`);
+            e.target.reset();
+        } catch (error) {
+            showNotification("❌ Error al registrar el ingreso global");
+            console.error("Error al agregar ingreso global: ", error);
+        }
+    }
+    async function addTransferencia(e) {
+        e.preventDefault();
+        const monto = parseFloat(document.getElementById("monto-transferencia").value);
+        const detalle = document.getElementById("detalle-transferencia").value.trim() || "Transferencia recibida";
+        if (isNaN(monto) || monto <= 0) return showNotification("❌ Ingresa un monto válido.");
+        const fecha = document.getElementById('ingresos-date').value || new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const time = now.toTimeString().split(' ')[0];
+        const timestamp = new Date(`${fecha}T${time}`);
+        const transaccion = { tipo: "Gasto", tipoGasto: "transferencia_recibida", detalle, monto, fecha, timestamp };
+        try {
+            await window.addDoc(window.collection(window.db, "transacciones"), transaccion);
+            showNotification(`✅ Transferencia de $${monto.toFixed(2)} registrada`);
+            e.target.reset();
+        } catch (error) {
+            showNotification("❌ Error al registrar la transferencia");
+            console.error("Error al agregar transferencia: ", error);
+        }
+    }
+    async function eliminarTransferencia(id) {
+        if (!confirm("¿Estás seguro de que deseas eliminar este registro de transferencia?")) return;
+        try {
+            await window.deleteDoc(window.doc(window.db, "transacciones", id));
+            showNotification("✅ Transferencia eliminada");
+        } catch (error) {
+            showNotification("❌ Error al eliminar la transferencia");
+            console.error("Error deleting transfer:", error);
+        }
+    }
+    async function eliminarIngresoGlobal(id) {
+        if (!confirm("¿Estás seguro de que deseas eliminar este ingreso global?")) return;
+        try {
+            await window.deleteDoc(window.doc(window.db, "transacciones", id));
+            showNotification("✅ Ingreso global eliminado");
+        } catch (error) {
+            showNotification("❌ Error al eliminar el ingreso global");
+            console.error("Error deleting global income:", error);
+        }
+    }
+    function renderIngresosGlobalesTable() {
+        const tbody = document.querySelector("#ingresos-globales-table tbody");
+        if (!tbody) return;
+        const selectedDate = document.getElementById('ingresos-date').value || new Date().toISOString().split('T')[0];
+        const title = document.getElementById('global-income-history-title');
+        title.textContent = `Historial de Ingresos Globales (${new Date(selectedDate+'T00:00:00').toLocaleDateString("es-ES")})`;
+        const ingresosGlobales = transacciones.filter(t => t.fecha === selectedDate && t.tipo === "Ingreso" && t.subtipo === "global").sort((a, b) => b.timestamp - a.timestamp);
+        tbody.innerHTML = "";
+        ingresosGlobales.forEach(ingreso => {
+            const tr = document.createElement("tr");
+            const fecha = (new Date(ingreso.fecha + "T00:00:00")).toLocaleDateString("es-ES");
+            tr.innerHTML = `
+                <td>${fecha}</td>
+                <td>${ingreso.empleadoNombre}</td>
+                <td>$${ingreso.monto.toFixed(2)}</td>
+                <td><button class="btn-action btn-danger" onclick="eliminarIngresoGlobal('${ingreso.id}')"><span class="material-symbols-outlined">delete</span></button></td>`;
+            tbody.appendChild(tr);
+        });
+    }
+    function renderTransferenciasTable() {
+        const tbody = document.querySelector("#transferencias-table tbody");
+        if (!tbody) return;
+        const selectedDate = document.getElementById('ingresos-date').value || new Date().toISOString().split('T')[0];
+        const title = document.getElementById('transferencias-history-title');
+        title.textContent = `Historial de Transferencias (${new Date(selectedDate+'T00:00:00').toLocaleDateString("es-ES")})`;
+        const transferencias = transacciones.filter(t => t.fecha === selectedDate && t.tipo === "Gasto" && t.tipoGasto === "transferencia_recibida").sort((a, b) => b.timestamp - a.timestamp);
+        tbody.innerHTML = "";
+        transferencias.forEach(trans => {
+            const tr = document.createElement("tr");
+            const hora = (new Date(trans.timestamp)).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+            tr.innerHTML = `
+                <td>${hora}</td>
+                <td>$${trans.monto.toFixed(2)}</td>
+                <td>${trans.detalle}</td>
+                <td><button class="btn-action btn-danger" onclick="eliminarTransferencia('${trans.id}')"><span class="material-symbols-outlined">delete</span></button></td>`;
+            tbody.appendChild(tr);
+        });
+    }
+  </script>
+</body>
+</html>
